@@ -50,6 +50,25 @@ registry credentials, GPG keyrings, Sigstore roots, or generated signing
 material. The workflow source is the authority for step order and timeout
 budgets; duplicating that inventory or a completed checklist here would drift.
 
+### On Forgejo
+
+`.forgejo/workflows/integration.yml` is the same compatibility check for a
+copy of this suite on a Forgejo instance. It runs on pull requests and by
+manual dispatch, reads the engine from the same forge, and uses the same
+variables:
+
+| Variable | Meaning | Default |
+|---|---|---|
+| `FORGE_CI_REPOSITORY` | the engine's `owner/name` on this forge | `forge-ci` under this repository's owner |
+| `FORGE_CI_REF` | engine branch, tag or commit | `main` |
+| `CI_RUNNER_LABEL` | JSON array of runner labels | none; required |
+| `FORGE_CI_TESTSUITE_IMAGE` | digest-pinned job image with Bash, Git, the checkout action's runtime, mise, GnuPG and working Buildah | none; required |
+
+A manual run may override the repository and the ref. Use an isolated runner
+with the container support Buildah needs and a read-only repository token,
+and give the job no release credentials. This is compatibility checking, not
+release evidence: the Forgejo workflow uploads no evidence bundle.
+
 ## Evidence bundle
 
 The workflow records both the requested forge-ci ref and the resolved checkout

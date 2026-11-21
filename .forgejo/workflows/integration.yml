@@ -1,0 +1,101 @@
+# SPDX-FileCopyrightText: 2026 Digg - Agency for Digital Government
+# SPDX-License-Identifier: CC0-1.0
+#
+# Strict Forge CI compatibility tests on Forgejo: the counterpart of
+# .github/workflows/integration.yml, with the same repository variables.
+#
+# The engine is read from the same forge. FORGE_CI_REPOSITORY is its owner/name
+# and defaults to forge-ci under this repository's owner; FORGE_CI_REF defaults
+# to main. A manual run may override both. Set CI_RUNNER_LABEL to a JSON array
+# of runner labels and FORGE_CI_TESTSUITE_IMAGE to a digest-pinned image with
+# Bash, Git, the checkout action's runtime, mise, GnuPG and working Buildah.
+# The job is given no release credentials.
+name: Strict Forge CI Compatibility
+on:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      forge-ci-repository:
+        description: Forge CI repository on this forge in owner/name form. Empty = FORGE_CI_REPOSITORY or forge-ci under this owner.
+        type: string
+        required: false
+      forge-ci-ref:
+        description: Engine branch, tag or commit SHA. Empty = FORGE_CI_REF or main.
+        type: string
+        required: false
+concurrency:
+  group: integration-${{ forgejo.event_name }}-${{ forgejo.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  integration:
+    name: "tests vs ${{ inputs['forge-ci-repository'] || vars.FORGE_CI_REPOSITORY || format('{0}/forge-ci', forgejo.repository_owner) }}@${{ inputs['forge-ci-ref'] || vars.FORGE_CI_REF || 'main' }}"
+    runs-on: ${{ fromJSON(vars.CI_RUNNER_LABEL) }}
+    container:
+      image: ${{ vars.FORGE_CI_TESTSUITE_IMAGE }}
+    timeout-minutes: 80
+    steps:
+      - name: Checkout testsuite
+        uses: https://code.forgejo.org/actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          path: forge-ci-blackbox-tests
+          persist-credentials: false
+      - name: Resolve forge-ci ref
+        id: resolve
+        timeout-minutes: 1
+        env:
+          INPUT_REPOSITORY: ${{ inputs['forge-ci-repository'] }}
+          INPUT_REF: ${{ inputs['forge-ci-ref'] }}
+          DEFAULT_REPOSITORY: ${{ vars.FORGE_CI_REPOSITORY || format('{0}/forge-ci', forgejo.repository_owner) }}
+          DEFAULT_REF: ${{ vars.FORGE_CI_REF || 'main' }}
+        run: |
+          set -euo pipefail
+          repository="${INPUT_REPOSITORY:-$DEFAULT_REPOSITORY}"
+          ref="${INPUT_REF:-$DEFAULT_REF}"
+          if [[ "$ref" == *$'\r'* || "$ref" == *$'\n'* ]]; then
+            printf 'forge-ci ref must not contain CR or LF\n' >&2
+            exit 2
+          fi
+          if [[ ! "$repository" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]*/[A-Za-z0-9_][A-Za-z0-9_.-]*$ ]]; then
+            printf 'forge-ci repository must use owner/name form, got %q\n' "$repository" >&2
+            exit 2
+          fi
+          printf 'Using forge-ci repository: %s\n' "$repository"
+          printf 'Using forge-ci ref: %s\n' "$ref"
+          printf 'repository=%s\n' "$repository" >>"$GITHUB_OUTPUT"
+          printf 'ref=%s\n' "$ref" >>"$GITHUB_OUTPUT"
+      - name: Checkout forge-ci
+        uses: https://code.forgejo.org/actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          github-server-url: ${{ forgejo.server_url }}
+          repository: ${{ steps.resolve.outputs.repository }}
+          ref: ${{ steps.resolve.outputs.ref }}
+          path: forge-ci
+          persist-credentials: false
+      - name: Record source revisions
+        run: |
+          printf 'Engine: %s\n' "$(git -C forge-ci rev-parse --verify HEAD)"
+          printf 'Black-box suite: %s\n' "$(git -C forge-ci-blackbox-tests rev-parse --verify HEAD)"
+      - name: Install locked toolchain
+        timeout-minutes: 20
+        working-directory: forge-ci-blackbox-tests
+        run: |
+          mise trust
+          mise install --locked go java rust
+          mise exec --no-deps go java rust -- mise install --locked
+      - name: Check strict profile contract
+        timeout-minutes: 5
+        working-directory: forge-ci-blackbox-tests
+        run: mise exec -- ./scripts/validate-strict-profile-contract.sh
+      - name: Run strict black-box suite
+        timeout-minutes: 45
+        working-directory: forge-ci-blackbox-tests
+        env:
+          FORGE_CI_BLACKBOX_PROFILE: strict
+          FORGE_CI_TEST_SOURCE: ${{ forgejo.workspace }}/forge-ci
+          FORGE_CI_PROC_SWAPS: /dev/null
+          TMPDIR: ${{ runner.temp }}
+          GOTOOLCHAIN: auto
+        run: mise exec -- go test -tags=blackbox -count=1 -timeout 35m ./tests/blackbox/...
