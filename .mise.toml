@@ -12,7 +12,7 @@ minimum_release_age = "7d"
 # a newer mise-global Go than the linter supports breaks that check.
 go = "1.27.2"
 # The default Go release build generates a build SBOM; match CI's generator.
-"github:CycloneDX/cyclonedx-gomod" = "1.10.0"
+"github:CycloneDX/cyclonedx-gomod" = "1.12.0"
 # Match the compatibility workflow's JDK; macOS /usr/bin/java is a launcher,
 # not an installed JDK, and Maven/Gradle need a real runtime before execution.
 java = "temurin-25.0.2+10.0.LTS"
