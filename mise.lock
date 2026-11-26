@@ -88,13 +88,54 @@ url = "https://github.com/sigstore/cosign/releases/download/v3.1.4/cosign-darwin
 url_api = "https://api.github.com/repos/sigstore/cosign/releases/assets/660069257"
 provenance = "cosign"
 
-[[tools."cargo:cargo-cyclonedx"]]
+[[tools."github:CycloneDX/cyclonedx-gomod"]]
+version = "1.10.0"
+backend = "github:CycloneDX/cyclonedx-gomod"
+specifiers = ["1.10.0"]
+
+[tools."github:CycloneDX/cyclonedx-gomod"."platforms.linux-arm64"]
+checksum = "sha256:b2bebbe569c39b6bd62b7a142269a8870795020ef608483c942e4b7f51f4de6b"
+checksum_source = "mise-versions"
+url = "https://github.com/CycloneDX/cyclonedx-gomod/releases/download/v1.10.0/cyclonedx-gomod_1.10.0_linux_arm64.tar.gz"
+url_api = "https://api.github.com/repos/CycloneDX/cyclonedx-gomod/releases/assets/348780171"
+
+[tools."github:CycloneDX/cyclonedx-gomod"."platforms.linux-x64"]
+checksum = "sha256:5cce8ae99a5181be6a610ea5ed9ca9d596937cc04dc1a8f6f6b5e462d8c9900e"
+checksum_source = "mise-versions"
+url = "https://github.com/CycloneDX/cyclonedx-gomod/releases/download/v1.10.0/cyclonedx-gomod_1.10.0_linux_amd64.tar.gz"
+url_api = "https://api.github.com/repos/CycloneDX/cyclonedx-gomod/releases/assets/348780181"
+
+[tools."github:CycloneDX/cyclonedx-gomod"."platforms.macos-arm64"]
+checksum = "sha256:2a8e887efb07ed4e36d7ead879a15e055b1e50d60e5d45e407f9f2a27db4dc46"
+checksum_source = "mise-versions"
+url = "https://github.com/CycloneDX/cyclonedx-gomod/releases/download/v1.10.0/cyclonedx-gomod_1.10.0_darwin_arm64.tar.gz"
+url_api = "https://api.github.com/repos/CycloneDX/cyclonedx-gomod/releases/assets/348780179"
+
+[[tools."github:CycloneDX/cyclonedx-rust-cargo"]]
 version = "0.5.9"
-backend = "cargo:cargo-cyclonedx"
+backend = "github:CycloneDX/cyclonedx-rust-cargo"
 specifiers = ["0.5.9"]
 
-[tools."cargo:cargo-cyclonedx".options]
-locked = "true"
+[tools."github:CycloneDX/cyclonedx-rust-cargo".options]
+version_prefix = "cargo-cyclonedx-"
+
+[tools."github:CycloneDX/cyclonedx-rust-cargo"."platforms.linux-arm64"]
+checksum = "sha256:7bf131ca5389b07a4f10c182bcf8a5ad339d64408b6f0d8f6834a0bd6120a06a"
+url = "https://github.com/CycloneDX/cyclonedx-rust-cargo/releases/download/cargo-cyclonedx-0.5.9/cargo-cyclonedx-aarch64-unknown-linux-gnu.tar.xz"
+url_api = "https://api.github.com/repos/CycloneDX/cyclonedx-rust-cargo/releases/assets/377060331"
+provenance = "github-attestations"
+
+[tools."github:CycloneDX/cyclonedx-rust-cargo"."platforms.linux-x64"]
+checksum = "sha256:fb8dbee9f182173e062a64a387b21a0badc6fab8b2abf9294973f012972bf6d8"
+url = "https://github.com/CycloneDX/cyclonedx-rust-cargo/releases/download/cargo-cyclonedx-0.5.9/cargo-cyclonedx-x86_64-unknown-linux-gnu.tar.xz"
+url_api = "https://api.github.com/repos/CycloneDX/cyclonedx-rust-cargo/releases/assets/377060340"
+provenance = "github-attestations"
+
+[tools."github:CycloneDX/cyclonedx-rust-cargo"."platforms.macos-arm64"]
+checksum = "sha256:4c53dfa21e70b65bf7f8d2592aadde3bcb02c1a40b6ec63b877e5ca65a29e180"
+url = "https://github.com/CycloneDX/cyclonedx-rust-cargo/releases/download/cargo-cyclonedx-0.5.9/cargo-cyclonedx-aarch64-apple-darwin.tar.xz"
+url_api = "https://api.github.com/repos/CycloneDX/cyclonedx-rust-cargo/releases/assets/377060329"
+provenance = "github-attestations"
 
 [[tools.go]]
 version = "1.27.2"
@@ -112,11 +153,6 @@ url = "https://dl.google.com/go/go1.27.2.linux-amd64.tar.gz"
 [tools.go."platforms.macos-arm64"]
 checksum = "sha256:76812b213b1b2302c978d28fa52fa92d541704b9e7d9d5db8002c50e4018c4c5"
 url = "https://dl.google.com/go/go1.27.2.darwin-arm64.tar.gz"
-
-[[tools."go:github.com/CycloneDX/cyclonedx-gomod/cmd/cyclonedx-gomod"]]
-version = "1.10.0"
-backend = "go:github.com/CycloneDX/cyclonedx-gomod/cmd/cyclonedx-gomod"
-specifiers = ["1.10.0"]
 
 [[tools.java]]
 version = "temurin-25.0.2+10.0.LTS"
