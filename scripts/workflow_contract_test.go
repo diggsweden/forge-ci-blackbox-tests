@@ -15,7 +15,7 @@ import (
 // tracks another engine. A fork may change the literal fallback coordinates
 // without failing this check. Forgejo gives its workflow directory precedence
 // when both provider layers are kept, so the active file is the one checked.
-func TestCompatibilityWorkflowKeepsDriftTargetOverrides(t *testing.T) {
+func TestCompatibilityWorkflow_KeepsDriftTargetOverrides(t *testing.T) {
 	t.Parallel()
 
 	workflow := filepath.Join("..", ".github", "workflows", "integration.yml")

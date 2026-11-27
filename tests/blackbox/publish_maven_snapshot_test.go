@@ -16,7 +16,7 @@ import (
 	"testing"
 )
 
-func TestModernCentralPluginRoutesSnapshotsWithoutReleaseAuthorization(t *testing.T) {
+func TestModernCentralPlugin_RoutesSnapshotsWithoutReleaseAuthorization(t *testing.T) {
 	requireTool(t, "mvn")
 	var mu sync.Mutex
 	var requests atomic.Int64
@@ -90,7 +90,7 @@ func TestModernCentralPluginRoutesSnapshotsWithoutReleaseAuthorization(t *testin
 	}
 }
 
-func TestMavenSnapshotRefusesStableReactorBeforeUpload(t *testing.T) {
+func TestMavenSnapshot_RefusesStableReactorBeforeUpload(t *testing.T) {
 	requireTool(t, "mvn")
 	var requests atomic.Int64
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -108,7 +108,7 @@ func TestMavenSnapshotRefusesStableReactorBeforeUpload(t *testing.T) {
 	}
 }
 
-func TestMavenSnapshotRechecksCredentialActivatedProfiles(t *testing.T) {
+func TestMavenSnapshot_RechecksCredentialActivatedProfiles(t *testing.T) {
 	requireTool(t, "mvn")
 	var requests atomic.Int64
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

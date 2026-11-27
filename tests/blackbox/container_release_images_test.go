@@ -398,7 +398,7 @@ func TestReleaseImagesRollback_AuthenticatesPackageAPI(t *testing.T) {
 	}
 }
 
-func TestReleaseImagesRollbackRefusesForeignPackageAPI(t *testing.T) {
+func TestReleaseImagesRollback_RefusesForeignPackageAPI(t *testing.T) {
 	t.Parallel()
 	fix := seedReleaseImages(t, "v1.2.3")
 	if _, stderr, code := runReleaseImages(t, fix, "v1.2.3", fix.image, "promote"); code != 0 {

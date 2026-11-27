@@ -49,7 +49,7 @@ func TestProvenance_AssemblyModeTakesNoOtherSourceOutputOrSigner(t *testing.T) {
 	}
 }
 
-func TestRemovedCommandsAndFlagsAreUsageErrors(t *testing.T) {
+func TestRemovedCommandsAndFlags_AreUsageErrors(t *testing.T) {
 	t.Parallel()
 
 	for name, tc := range map[string]struct {

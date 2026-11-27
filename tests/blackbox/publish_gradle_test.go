@@ -12,7 +12,7 @@ import (
 	"testing"
 )
 
-func TestGradlePublicationPreflightBeforeWrapperPreparation(t *testing.T) {
+func TestGradlePublication_PreflightBeforeWrapperPreparation(t *testing.T) {
 	project := t.TempDir()
 	wrapper := filepath.Join(project, "gradlew")
 	if err := os.WriteFile(wrapper, []byte("#!/bin/sh\nexit 99\n"), 0o600); err != nil {
@@ -40,7 +40,7 @@ func TestGradlePublicationPreflightBeforeWrapperPreparation(t *testing.T) {
 	}
 }
 
-func TestGradlePublicationMultiProjectBoundaries(t *testing.T) {
+func TestGradlePublication_MultiProjectBoundaries(t *testing.T) {
 	requireTool(t, "java")
 	for _, tc := range []struct{ name, override, diagnostic string }{
 		{"two publications", "", ""},
@@ -82,7 +82,7 @@ func TestGradlePublicationMultiProjectBoundaries(t *testing.T) {
 	}
 }
 
-func TestGradlePublicationExportsResolvedRepository(t *testing.T) {
+func TestGradlePublication_ExportsResolvedRepository(t *testing.T) {
 	requireTool(t, "java")
 	proj := copyGradleFixture(t, "gradle-library")
 	out := filepath.Join(t.TempDir(), "publication")
@@ -102,7 +102,7 @@ func TestGradlePublicationExportsResolvedRepository(t *testing.T) {
 	}
 }
 
-func TestGradlePublicationSelectsExactProject(t *testing.T) {
+func TestGradlePublication_SelectsExactProject(t *testing.T) {
 	requireTool(t, "java")
 	for _, version := range []string{"2.1.0", "2.1.1-SNAPSHOT"} {
 		t.Run(version, func(t *testing.T) {

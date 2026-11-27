@@ -310,7 +310,7 @@ func acquireSuiteCacheLock(root string) (func() error, error) {
 	return func() error { return os.Remove(lock) }, nil
 }
 
-func TestSuiteCacheLockSerializesOwners(t *testing.T) {
+func TestSuite_CacheLockSerializesOwners(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
 	release, err := acquireSuiteCacheLock(root)

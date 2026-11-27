@@ -46,7 +46,7 @@ func TestMavenMetadata_SingleModule(t *testing.T) {
 	}
 }
 
-func TestMavenMetadataUsesSelectedSettingsAndProfile(t *testing.T) {
+func TestMavenMetadata_UsesSelectedSettingsAndProfile(t *testing.T) {
 	requireTool(t, "mvn")
 	project := copyTree(t, fixture("maven-profile-metadata"))
 	env := map[string]string{"MAVEN_ARGS": "-Dmaven.repo.local=" + filepath.Join(isolatedHome(), ".m2", "repository")}

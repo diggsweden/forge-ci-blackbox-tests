@@ -18,7 +18,7 @@ import (
 	"testing"
 )
 
-func TestMavenSnapshotTransportRefusesRedirectsAndReplay(t *testing.T) {
+func TestMavenSnapshotTransport_RefusesRedirectsAndReplay(t *testing.T) {
 	requireTool(t, "mvn")
 	for _, status := range []int{http.StatusMovedPermanently, http.StatusFound, http.StatusSeeOther, http.StatusTemporaryRedirect, http.StatusPermanentRedirect, http.StatusServiceUnavailable} {
 		t.Run(http.StatusText(status), func(t *testing.T) {
@@ -81,7 +81,7 @@ func TestMavenSnapshotTransportRefusesRedirectsAndReplay(t *testing.T) {
 	}
 }
 
-func TestGradleSnapshotExportAndRepeatedNativeDeployment(t *testing.T) {
+func TestGradleSnapshot_ExportAndRepeatedNativeDeployment(t *testing.T) {
 	requireTool(t, "java")
 	requireTool(t, "mvn")
 	project := copyGradleFixture(t, "gradle-library")

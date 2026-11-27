@@ -13,7 +13,7 @@ import (
 	"testing"
 )
 
-func TestNPMBuildScopesCredentialsAcrossRealLifecyclePhases(t *testing.T) {
+func TestNPMBuild_ScopesCredentialsAcrossRealLifecyclePhases(t *testing.T) {
 	requireTool(t, "npm")
 	project := copyTree(t, fixture("npm-lib"))
 	manifest := filepath.Join(project, "package.json")
@@ -58,7 +58,7 @@ console.log(phase + ' phase checked');
 	}
 }
 
-func TestBuildPrivateDependenciesRefuseBeforeBuild(t *testing.T) {
+func TestBuildPrivateDependencies_RefuseBeforeBuild(t *testing.T) {
 	for _, tc := range []struct {
 		name       string
 		args       []string

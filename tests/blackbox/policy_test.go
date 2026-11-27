@@ -11,7 +11,7 @@ import (
 	"testing"
 )
 
-func TestPolicyShowExplicitEnforcement(t *testing.T) {
+func TestPolicy_ShowExplicitEnforcement(t *testing.T) {
 	t.Parallel()
 
 	for _, enabled := range []string{"true", "false"} {
@@ -39,7 +39,7 @@ func TestPolicyShowExplicitEnforcement(t *testing.T) {
 	}
 }
 
-func TestPolicyReportOnlyStillRejectsSkippingTests(t *testing.T) {
+func TestPolicyReportOnlyStill_RejectsSkippingTests(t *testing.T) {
 	t.Parallel()
 
 	_, stderr, code := run(t, runOpts{dir: t.TempDir()}, "--enforce-application-tests=false", "build", "npm", "run", "--skip-tests")

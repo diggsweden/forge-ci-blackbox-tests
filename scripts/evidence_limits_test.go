@@ -12,7 +12,7 @@ import (
 )
 
 // Invalid byte limits must be refused before evidence is removed or sealed.
-func TestEvidenceLimitsRefuseInvalidInputBeforeMutation(t *testing.T) {
+func TestEvidenceLimits_RefuseInvalidInputBeforeMutation(t *testing.T) {
 	t.Parallel()
 
 	for _, script := range []string{"bound-evidence-bundle.sh", "seal-evidence-bundle.sh"} {
@@ -56,7 +56,7 @@ func TestEvidenceLimitsRefuseInvalidInputBeforeMutation(t *testing.T) {
 	}
 }
 
-func TestEvidenceLimitsAcceptDecimalBounds(t *testing.T) {
+func TestEvidenceLimits_AcceptDecimalBounds(t *testing.T) {
 	t.Parallel()
 
 	for _, script := range []string{"bound-evidence-bundle.sh", "seal-evidence-bundle.sh"} {

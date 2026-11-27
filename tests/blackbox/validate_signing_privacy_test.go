@@ -7,7 +7,7 @@ package blackbox
 
 import "testing"
 
-func TestSigningPrivacyRefusesBeforeCredentialsOrNetwork(t *testing.T) {
+func TestSigningPrivacy_RefusesBeforeCredentialsOrNetwork(t *testing.T) {
 	for _, tc := range []struct {
 		name, visibility, method, transparency string
 		code                                   int
