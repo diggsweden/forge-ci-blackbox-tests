@@ -8,16 +8,18 @@
 
 set -euo pipefail
 
+# shellcheck source=scripts/evidence-limits.sh
+source "$(dirname "${BASH_SOURCE[0]}")/evidence-limits.sh"
+
 evidence_dir=${1:?usage: bound-evidence-bundle.sh EVIDENCE_DIR [ARTIFACT_LIMIT_BYTES]}
-artifact_limit=${2:-15728640}
+artifact_limit=${2:-$evidence_artifact_limit_bytes}
 if [[ ! "$artifact_limit" =~ ^[1-9][0-9]*$ ]] || ! printf -v artifact_limit '%d' "$artifact_limit" 2>/dev/null; then
   printf 'artifact limit must be a positive decimal integer within the shell integer range\n' >&2
   exit 2
 fi
-seal_reserve=131072
 bundle_target=$artifact_limit
-if ((artifact_limit > seal_reserve)); then
-  bundle_target=$((artifact_limit - seal_reserve))
+if ((artifact_limit > evidence_seal_reserve_bytes)); then
+  bundle_target=$((artifact_limit - evidence_seal_reserve_bytes))
 fi
 
 install -d -m 0700 "$evidence_dir"
@@ -44,12 +46,12 @@ omit_above_limit() {
 
 # The event stream and source manifests have externally documented limits.
 # Smaller auxiliary caps leave room for sealing metadata and SHA256SUMS.
-omit_above_limit strict-blackbox.jsonl 10485760
-omit_above_limit forge-ci.sources.sha256 2097152
-omit_above_limit companion.sources.sha256 2097152
-omit_above_limit resolved-container-images.json 131072
-omit_above_limit resolved-container-images.error.txt 65536
-omit_above_limit metadata.txt 65536
+omit_above_limit strict-blackbox.jsonl "$evidence_events_limit_bytes"
+omit_above_limit forge-ci.sources.sha256 "$evidence_manifest_limit_bytes"
+omit_above_limit companion.sources.sha256 "$evidence_manifest_limit_bytes"
+omit_above_limit resolved-container-images.json "$evidence_image_limit_bytes"
+omit_above_limit resolved-container-images.error.txt "$evidence_metadata_limit_bytes"
+omit_above_limit metadata.txt "$evidence_metadata_limit_bytes"
 
 bundle_size() {
   du -sb "$evidence_dir" | cut -f1

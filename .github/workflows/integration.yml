@@ -59,6 +59,8 @@ jobs:
     # Hard backstop above the 45m strict-test step, with room for setup,
     # evidence upload, and action post-steps.
     timeout-minutes: 90
+    env:
+      EVIDENCE_RETENTION_DAYS: 30
     steps:
       - name: Harden runner
         timeout-minutes: 2
@@ -137,6 +139,7 @@ jobs:
           RESOLVED_COMMIT: ${{ steps.forge-ci-checkout.outputs.commit }}
         run: |
           set -euo pipefail
+          source "$GITHUB_WORKSPACE/forge-ci-blackbox-tests/scripts/evidence-limits.sh"
           install -d -m 0700 "$EVIDENCE_DIR"
           write_manifest() {
             local repo=$1 output=$2
@@ -152,7 +155,7 @@ jobs:
               done < <(git ls-files --stage -z)
             ) >"$output"
             size=$(stat -c '%s' "$output")
-            if ((size > 2097152)); then
+            if ((size > evidence_manifest_limit_bytes)); then
               printf '%s is %d bytes and will be replaced by a truncation record during sealing\n' "$output" "$size" >&2
             fi
           }
@@ -168,10 +171,10 @@ jobs:
             printf 'runner_arch=%s\n' "$RUNNER_ARCH"
             printf 'runner_image_os=%s\n' "${ImageOS:-unknown}"
             printf 'runner_image_version=%s\n' "${ImageVersion:-unknown}"
-            printf 'source_manifest_limit_bytes=2097152\n'
-            printf 'test_events_limit_bytes=10485760\n'
-            printf 'artifact_limit_bytes=15728640\n'
-            printf 'retention_days=30\n'
+            printf 'source_manifest_limit_bytes=%s\n' "$evidence_manifest_limit_bytes"
+            printf 'test_events_limit_bytes=%s\n' "$evidence_events_limit_bytes"
+            printf 'artifact_limit_bytes=%s\n' "$evidence_artifact_limit_bytes"
+            printf 'retention_days=%s\n' "$EVIDENCE_RETENTION_DAYS"
             printf 'evidence_class=compatibility-only\n'
             printf 'immutable_release_evidence=false\n'
             printf 'gradle_distribution=pinned-version-verified-sha256\n'
@@ -250,12 +253,13 @@ jobs:
         run: |
           set -euo pipefail
           export LC_ALL=C
+          source "$GITHUB_WORKSPACE/forge-ci-blackbox-tests/scripts/evidence-limits.sh"
           mise exec -- go test -json -tags=blackbox -count=1 -timeout 35m ./tests/blackbox/... 2>&1 |
             sed -u -E \
               -e 's/(gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{20,})/[REDACTED]/g' \
               -e 's#(Authorization: (Basic|Bearer) )[A-Za-z0-9._~+/=-]+#\1[REDACTED]#g' |
             "$GITHUB_WORKSPACE/forge-ci-blackbox-tests/scripts/retain-bounded-stream.sh" \
-              "$EVIDENCE_DIR/strict-blackbox.jsonl" 10485760
+              "$EVIDENCE_DIR/strict-blackbox.jsonl" "$evidence_events_limit_bytes"
 
       - name: Record resolved container image evidence
         id: container-evidence
@@ -293,10 +297,11 @@ jobs:
         run: |
           set -euo pipefail
           install -d -m 0700 "$EVIDENCE_DIR"
-          "$GITHUB_WORKSPACE/forge-ci-blackbox-tests/scripts/bound-evidence-bundle.sh" "$EVIDENCE_DIR" 15728640
+          source "$GITHUB_WORKSPACE/forge-ci-blackbox-tests/scripts/evidence-limits.sh"
+          "$GITHUB_WORKSPACE/forge-ci-blackbox-tests/scripts/bound-evidence-bundle.sh" "$EVIDENCE_DIR" "$evidence_artifact_limit_bytes"
           events="$EVIDENCE_DIR/strict-blackbox.jsonl"
           if [[ -f "$events" ]]; then
-            [[ $(stat -c '%s' "$events") -le 10485760 ]]
+            [[ $(stat -c '%s' "$events") -le "$evidence_events_limit_bytes" ]]
           fi
           status="$EVIDENCE_DIR/evidence-status.txt"
           {
@@ -312,7 +317,7 @@ jobs:
               fi
             done
           } >"$status"
-          "$GITHUB_WORKSPACE/forge-ci-blackbox-tests/scripts/seal-evidence-bundle.sh" "$EVIDENCE_DIR" 15728640
+          "$GITHUB_WORKSPACE/forge-ci-blackbox-tests/scripts/seal-evidence-bundle.sh" "$EVIDENCE_DIR" "$evidence_artifact_limit_bytes"
 
       - name: Retain sealed compatibility evidence
         id: evidence-upload
@@ -323,7 +328,7 @@ jobs:
           name: compatibility-evidence-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/forge-ci-compatibility-evidence
           if-no-files-found: error
-          retention-days: 30
+          retention-days: ${{ env.EVIDENCE_RETENTION_DAYS }}
           compression-level: 9
 
       - name: Job summary
