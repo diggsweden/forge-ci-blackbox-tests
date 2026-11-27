@@ -81,8 +81,7 @@ profile.
 | SLSA workflow-hardening validators: `validate isolation` (L3 job isolation), `validate event-context` (trigger allowlist), `validate job-graph` (masked-failure guard), `validate pin-reachability` (orphaned pins) | testsuite (`validate_isolation_test.go`, `validate_event_context_test.go`, `validate_job_graph_test.go`, `validate_pin_reachability_test.go`) |
 | `release provenance` SLSA-v1.0 statement generation (shape, subjects, determinism, reserved-key guard) | testsuite (`release_provenance_test.go`). Signing the statement needs OIDC/KMS and is **not here** |
 | Build->sign tamper-evidence digests: `artifact digest` (canonical content digest), `release dist-digest` + `release prepare-dist` (hand-off digest, shell-pipeline byte-compat, CI-sink emission) | testsuite (`artifact_digest_test.go`, `release_dist_digest_test.go`) |
-| Workflow-input-contract (caller `with:` keys match callee `inputs:`) | parent repository (`forge-ci/internal/workflowguard/workflowcontract_test.go`) |
+| Workflow-input-contract (caller `with:` keys match callee `inputs:`) | parent repository (`forge-ci/test/workflowguard/workflowcontract_test.go`) |
 | YAML schema for `artifacts.yml` (including the `sign:` block) | parent repository (`forge-ci/internal/app/config/schema_test.go`) |
-| install-forge-ci.sh cosign-verify behaviour | parent repository (`forge-ci/scripts/bootstrap/install-forge-ci_test.sh`) |
 | Release authorization (allowed_signers / allowed_gpg_keys.asc) | testsuite (`validate_signer_allowlist_test.go`) |
 | Sigstore-keyless + container signing in CI | exercised by the parent repository's own self-release flow on every tag |
