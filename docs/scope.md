@@ -65,16 +65,20 @@ profile.
 | Per-ecosystem build + SBOM behaviour against real toolchains | testsuite (this repository) |
 | Reproducibility of forge-ci-built Go binaries and container images | testsuite (`build_go_test.go`, `container_build_reproducibility_test.go`) |
 | `release sign --method=gpg` round-trip | testsuite (`release_sign_test.go`) |
+| Swap policy: reported by default, refused under `--enforce-swap-protection=true` | testsuite (`release_sign_swap_test.go`), injected swap state |
+| `artifact extract-npm-tarball` package hand-off | testsuite (`artifact_extract_npm_tarball_test.go`) |
+| Image build context admission: GitHub producer uploads need build output of their type, a Forgejo or GitLab overlay needs a file with content | testsuite (`artifact_download_context_test.go`, `release_dist_digest_test.go`) |
+| Release tags move only forward: promoting an older release line leaves `:v1` and `:latest` on the newer release | testsuite (`container_ledger_registry_test.go`) |
+| Branch and tag publication refuses names shaped like release aliases (`v1`, `v1.2`, `2`) | testsuite (`container_publication_pointer_test.go`) |
 | `release sign --method=kms` + `validate artifact-signature` round-trip | testsuite (`release_sign_cosign_test.go`) |
 | `release sign --method=sigstore` (keyless via OIDC) | **not here**. Needs live Fulcio and Rekor; argv pinning is unit-tested in `forge-ci/internal/adapters/cosign` |
 | `container sign`, `container attest` and private base validation with real Cosign signature, CycloneDX and SLSA evidence | testsuite (`container_private_bases_test.go`), authenticated loopback registry, no public Sigstore services; the standalone `validate container-signature` command remains outside this scenario |
-| Prepared private parent transfer, cold native build and warm cache reuse without registry access | testsuite (`container_prepared_inputs_test.go`), real OCI bytes and native Buildah; refusal and tamper checks included |
+| Planned private parent fetch with the selected credential only, then the native build without registry access (`release-images plan`, `fetch-inputs`, `build`) | testsuite (`container_prepared_inputs_test.go`), real OCI bytes and native Buildah; refusal and tamper checks included |
 | `forge-ci doctor` setup-check command | testsuite (`doctor_test.go`, recommendations and the calling-workflow check) + parent repository (`forge-ci/cmd/forge-ci/smoke_test.go`) |
 | `forge-ci setup status` step list, agreeing with doctor | testsuite (`setup_test.go`) |
 | `forge-ci docs` pages built into the binary | testsuite (`docs_test.go`) |
-| `plan release` runner-input refusal, the release APK of an Android application in the transfer plan, and `plan release-file-signing` (GPG or Cosign for checksums and SBOMs) | testsuite (`plan_release_test.go`) |
+| `plan release` runner-input refusal and refusal of GitHub containers without a Cosign signer, the release APK of an Android application in the transfer plan, and `plan release-file-signing` (GPG or Cosign for checksums and SBOMs) | testsuite (`plan_release_test.go`) |
 | Exit-code classes, including 78 for a missing tool and 69 only for an unreachable host | testsuite (`cli_exit_codes_test.go`) |
-| `container validate artifacts` presence gate (JVM, Go and Cargo container-packaging path) | testsuite (`container_validate_artifacts_test.go`) |
 | `container validate image-names` and `container validate rebuilds` advisory warnings, clean cases and zero exit status | testsuite (`container_validate_warnings_test.go`); no image build or pull |
 | Android SBOM-layer defaults and refusal of unavailable analyzed-artifact layers | testsuite (`config_android_sboms_test.go`); no Android toolchain |
 | Release asset-retention dry run preserves current and legacy proof files and sends no deletion requests | testsuite (`release_asset_retention_test.go`); loopback fake Forgejo API, no live deletion |
