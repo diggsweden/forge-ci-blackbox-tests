@@ -13,6 +13,9 @@ import (
 	"github.com/google/go-containerregistry/pkg/crane"
 	"github.com/google/go-containerregistry/pkg/name"
 	"github.com/google/go-containerregistry/pkg/registry"
+	v1 "github.com/google/go-containerregistry/pkg/v1"
+	"github.com/google/go-containerregistry/pkg/v1/empty"
+	"github.com/google/go-containerregistry/pkg/v1/mutate"
 	"github.com/google/go-containerregistry/pkg/v1/random"
 	"github.com/google/go-containerregistry/pkg/v1/remote"
 )
@@ -204,5 +207,87 @@ func TestContainerLedger_PromoteRefusesARepushedCandidate(t *testing.T) {
 		if got, err := crane.Digest(image+":"+tag, crane.Insecure, crane.WithContext(ctx)); err == nil {
 			t.Errorf(":%s was created by a refused promotion and serves %s", tag, got)
 		}
+	}
+}
+
+// TestContainerLedger_PromoteOlderLineKeepsNewerTags releases v1.2.4 after
+// v1.3.0: its own minor alias moves, while the major alias and the channel tag
+// stay on the newer release.
+func TestContainerLedger_PromoteOlderLineKeepsNewerTags(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+
+	srv := httptest.NewServer(registry.New())
+	t.Cleanup(srv.Close)
+
+	image := srv.Listener.Addr().String() + "/fixture/demo"
+
+	// push stores an image labelled as release builds label theirs.
+	push := func(version string, tags ...string) string {
+		t.Helper()
+
+		img, err := mutate.Config(empty.Image, v1.Config{Labels: map[string]string{"org.opencontainers.image.version": version}})
+		if err != nil {
+			t.Fatalf("labelled image: %v", err)
+		}
+
+		for _, tag := range tags {
+			if err = crane.Push(img, image+":"+tag, crane.Insecure, crane.WithContext(ctx)); err != nil {
+				t.Fatalf("seed :%s: %v", tag, err)
+			}
+		}
+
+		digest, err := img.Digest()
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return digest.String()
+	}
+
+	newest := push("v1.3.0", "v1", "latest")
+	push("v1.2.3", "v1.2")
+	patch := push("v1.2.4", "staging-v1.2.4")
+
+	ledger := filepath.Join(t.TempDir(), "release-images.json")
+	if _, stderr, code := run(t, runOpts{},
+		"container", "ledger", "add",
+		"--ledger", ledger,
+		"--tag", "v1.2.4",
+		"--role", "distroless",
+		"--ref", image+"@"+patch,
+		"--digest", patch,
+		"--final-tag", image+":v1.2.4",
+		"--candidate-tag", image+":staging-v1.2.4",
+		"--moving-tag", image+":latest",
+	); code != 0 {
+		t.Fatalf("ledger add exit=%d stderr=%s", code, stderr)
+	}
+
+	_, stderr, code := run(t, runOpts{},
+		"container", "ledger", "promote",
+		"--ledger", ledger,
+		"--tag", "v1.2.4",
+		"--release-tags-from-ledger",
+	)
+	if code != 0 {
+		t.Fatalf("ledger promote exit=%d stderr=%s", code, stderr)
+	}
+
+	for tag, want := range map[string]string{"v1.2.4": patch, "v1.2": patch, "v1": newest, "latest": newest} {
+		got, err := crane.Digest(image+":"+tag, crane.Insecure, crane.WithContext(ctx))
+		if err != nil {
+			t.Fatalf("resolve :%s digest: %v", tag, err)
+		}
+
+		if got != want {
+			t.Errorf(":%s digest = %s, want %s", tag, got, want)
+		}
+	}
+
+	// The operator is told which tags this release left alone.
+	for _, tag := range []string{"v1", "latest"} {
+		assertContains(t, "promote (older line)", stderr, image+":"+tag+" stays on the newer release v1.3.0")
 	}
 }
