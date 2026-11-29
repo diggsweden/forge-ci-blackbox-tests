@@ -169,3 +169,51 @@ func TestPrepareDist_PrunesTopLevelDirs(t *testing.T) {
 		t.Errorf("pruned prepare-dist digest %s != dist-digest of pruned tree %s", got, want)
 	}
 }
+
+// TestValidateDistOverlay_RefusesAContextWithoutContent: the image context
+// Forgejo and GitLab hand over is verified before it is laid over the
+// checkout. A truncated hand-off, files present and every one empty, matches
+// its own digest and must still stop the image build.
+func TestValidateDistOverlay_RefusesAContextWithoutContent(t *testing.T) {
+	t.Parallel()
+
+	for _, scenario := range []struct {
+		name    string
+		jar     string
+		refused bool
+	}{
+		{name: "jar with content", jar: "jar bytes"},
+		{name: "empty jar", refused: true},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			t.Parallel()
+
+			context := writeDigestTree(t, map[string]string{"target/app.jar": scenario.jar})
+			digest := distDigest(t, "--dist-dir", context, "--manifest-root", ".")
+			checkout := t.TempDir()
+
+			_, stderr, code := run(t, runOpts{}, "release", "validate-dist", "--dist-dir", context,
+				"--manifest-root", ".", "--expected-digest", digest, "--overlay-dir", checkout)
+
+			_, err := os.Stat(filepath.Join(checkout, "target", "app.jar"))
+
+			if !scenario.refused {
+				if code != 0 || err != nil {
+					t.Fatalf("exit %d, overlaid: %v\nstderr: %s", code, err, stderr)
+				}
+
+				return
+			}
+
+			if code != exitValidation {
+				t.Fatalf("exit %d, want %d (validation)\nstderr: %s", code, exitValidation, stderr)
+			}
+
+			assertContains(t, "empty jar", stderr, "no file with content")
+
+			if err == nil {
+				t.Errorf("a refused context was laid over the checkout")
+			}
+		})
+	}
+}
