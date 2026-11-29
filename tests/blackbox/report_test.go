@@ -339,3 +339,27 @@ func TestReportSwiftLint_EnabledFailureFailsProcess(t *testing.T) {
 		}
 	})
 }
+
+// TestReportRelease_NamesImageSigningAndFinalPromotion: a GitHub release that
+// fails while signing its images or moving their final tags must name that
+// step in the summary, not show the release as created and the rest skipped.
+func TestReportRelease_NamesImageSigningAndFinalPromotion(t *testing.T) {
+	t.Parallel()
+
+	s := newReportSinks(t)
+	env := s.env
+	env["CREATE_RELEASE_RESULT"] = "success"
+	env["SIGN_IMAGES_RESULT"] = "success"
+	env["PROMOTE_FINAL_RESULT"] = "failure"
+	env["PROMOTE_DEV_RESULT"] = "skipped"
+
+	_, stderr, code := run(t, runOpts{dir: t.TempDir(), env: env}, "report", "release", "--release-version", "v1.2.3")
+	if code != 0 {
+		t.Fatalf("report release exit %d\nstderr: %s", code, stderr)
+	}
+
+	body := readFile(t, s.summary)
+	for _, want := range []string{"| Sign Images | ✓ |", "| Promote Image → final | ✗ |", "| Forge Release | ✓ |"} {
+		assertContains(t, "summary", body, want)
+	}
+}

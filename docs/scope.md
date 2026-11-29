@@ -69,6 +69,7 @@ profile.
 | `artifact extract-npm-tarball` package hand-off | testsuite (`artifact_extract_npm_tarball_test.go`) |
 | Image build context admission: GitHub producer uploads need build output of their type, a Forgejo or GitLab overlay needs a file with content | testsuite (`artifact_download_context_test.go`, `release_dist_digest_test.go`) |
 | Release tags move only forward: promoting an older release line leaves `:v1` and `:latest` on the newer release | testsuite (`container_ledger_registry_test.go`) |
+| `report release` names image signing and final promotion in the job table | testsuite (`report_test.go`) |
 | Branch and tag publication refuses names shaped like release aliases (`v1`, `v1.2`, `2`) | testsuite (`container_publication_pointer_test.go`) |
 | `release sign --method=kms` + `validate artifact-signature` round-trip | testsuite (`release_sign_cosign_test.go`) |
 | `release sign --method=sigstore` (keyless via OIDC) | **not here**. Needs live Fulcio and Rekor; argv pinning is unit-tested in `forge-ci/internal/adapters/cosign` |
