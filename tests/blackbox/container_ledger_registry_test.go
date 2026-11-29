@@ -25,8 +25,9 @@ import (
 // in container_ledger_test.go.)
 //
 // It seeds a throwaway image at the staging candidate tag, records it, runs a
-// `--stage dev` promotion, and asserts the moving `:dev` pointer now serves
-// the same digest — a verified tag-move done purely over the registry HTTP API.
+// `--stage dev` promotion, and asserts that the retained final tag and the
+// moving `:stage-dev` pointer serve the same digest — verified tag copies done
+// purely over the registry HTTP API. A named stage never takes `:dev` itself.
 func TestContainerLedger_PromoteAgainstRegistry(t *testing.T) {
 	t.Parallel()
 
@@ -79,7 +80,7 @@ func TestContainerLedger_PromoteAgainstRegistry(t *testing.T) {
 		t.Fatalf("ledger add exit=%d stderr=%s", code, stderr)
 	}
 
-	// Promote the staging candidate to the :dev moving pointer. Internally this
+	// Promote the staging candidate to the dev stage. Internally this
 	// re-verifies the candidate digest, copies the tag, and re-verifies the
 	// destination — all via go-containerregistry against the in-process registry.
 	if _, stderr, code := run(t, runOpts{},
@@ -91,14 +92,19 @@ func TestContainerLedger_PromoteAgainstRegistry(t *testing.T) {
 		t.Fatalf("ledger promote exit=%d stderr=%s", code, stderr)
 	}
 
-	// The :dev pointer now serves the promoted candidate's digest.
-	got, err := crane.Digest(image+":dev", crane.Insecure, crane.WithContext(t.Context()))
-	if err != nil {
-		t.Fatalf("resolve :dev digest: %v", err)
+	for _, tag := range []string{"v1.2.3", "stage-dev"} {
+		got, err := crane.Digest(image+":"+tag, crane.Insecure, crane.WithContext(ctx))
+		if err != nil {
+			t.Fatalf("resolve :%s digest: %v", tag, err)
+		}
+
+		if got != dig {
+			t.Errorf(":%s digest = %s, want %s (promoted candidate digest)", tag, got, dig)
+		}
 	}
 
-	if got != dig {
-		t.Errorf(":dev digest = %s, want %s (promoted candidate digest)", got, dig)
+	if got, err := crane.Digest(image+":dev", crane.Insecure, crane.WithContext(ctx)); err == nil {
+		t.Errorf("a named stage created the unprefixed :dev tag, serving %s", got)
 	}
 }
 
@@ -193,8 +199,10 @@ func TestContainerLedger_PromoteRefusesARepushedCandidate(t *testing.T) {
 	assertContains(t, "promote (re-pushed candidate)", stderr, candidate)
 	assertContains(t, "promote (re-pushed candidate)", stderr, dig)
 
-	// And nothing was published: the moving pointer must not exist at all.
-	if got, err := crane.Digest(image+":dev", crane.Insecure, crane.WithContext(t.Context())); err == nil {
-		t.Errorf(":dev was created by a refused promotion and serves %s", got)
+	// And nothing was published: neither destination may exist at all.
+	for _, tag := range []string{"v1.2.3", "stage-dev"} {
+		if got, err := crane.Digest(image+":"+tag, crane.Insecure, crane.WithContext(ctx)); err == nil {
+			t.Errorf(":%s was created by a refused promotion and serves %s", tag, got)
+		}
 	}
 }

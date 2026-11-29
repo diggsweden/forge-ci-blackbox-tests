@@ -15,14 +15,13 @@
 //
 // Deliberately NOT covered here, so the gaps are visible rather than implied:
 //
-//   - `release-images sign` and `release-images validate` — both need a Cosign
-//     keypair and an image carrying real signature/CycloneDX/SLSA attestations,
-//     not a seeded random one.
+//   - `release-images sign` — needs a Cosign keypair and an image carrying real
+//     signature/CycloneDX/SLSA attestations, not a seeded random one.
 //   - successful package-API deletion — the credential test reaches a refusing
 //     loopback API. The refusal and journal-planning paths are covered, but a
 //     real forge's tag-deletion effects are not.
 // The base validation boundary is covered in container_private_bases_test.go;
-// prepared native builds and cache-only lookups in container_prepared_inputs_test.go.
+// prepared-input fetches and offline builds in container_prepared_inputs_test.go.
 
 package blackbox
 
@@ -189,12 +188,12 @@ func TestReleaseImagesPromote_RequiresRepositoryScope(t *testing.T) {
 // boundary Forge CI calls.
 //
 // Note what "release" means here: unlike a named `ledger promote --stage dev`,
-// which adds a generic <base>:<stage> pointer, release promotion sets
-// UseEntryReleaseTags and copies the candidate to the exact destinations the
-// ledger entry carries — final_tag and the optional moving_tag. There is
-// deliberately no <base>:release pointer. That is the build-once,
-// sign-before-publish model: the immutable final tag is not applied until after
-// signing, so the tag appearing IS the signal that the release was signed.
+// which retains the final tag and moves a <base>:stage-dev pointer, release
+// promotion copies the candidate to the destinations the ledger entry carries:
+// final_tag and moving_tags (the release's v1.2 and v1 aliases, then the
+// channel tag). There is deliberately no stage pointer for the release itself.
+// That is the build-once, sign-before-publish model: the immutable final tag
+// is not applied until after signing, so the tag appearing IS the signal that the release was signed.
 func TestReleaseImagesPromote_LandsTheLedgerReleaseTags(t *testing.T) {
 	t.Parallel()
 
@@ -383,7 +382,8 @@ func TestReleaseImagesRollback_AuthenticatesPackageAPI(t *testing.T) {
 
 	select {
 	case got := <-requests:
-		const want = "DELETE /api/v1/packages/fixture/container/demo/stable | token package-api-fixture"
+		// The first moving tag the promotion created: the release's minor alias.
+		const want = "DELETE /api/v1/packages/fixture/container/demo/v1.2 | token package-api-fixture"
 		if got != want {
 			t.Errorf("package-API request = %q, want %q", got, want)
 		}
