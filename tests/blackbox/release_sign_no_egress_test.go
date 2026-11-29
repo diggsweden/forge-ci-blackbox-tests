@@ -133,7 +133,7 @@ func TestReleaseSign_MakesNoProxyObservableHTTPAttempt(t *testing.T) {
 // carries the proxy configuration. It deliberately does not assert that: with
 // the transparency log off there is no connection to route, so the proxy
 // passthrough is pinned as a unit
-// (TestIsolation_KeepsTheNetworkConfigurationWhole) where it can actually fail.
+// (TestIsolationKeepsTheNetworkConfigurationWhole) where it can actually fail.
 func TestReleaseSign_EnvKeyMakesNoProxyObservableHTTPAttempt(t *testing.T) {
 	requireTool(t, "cosign")
 

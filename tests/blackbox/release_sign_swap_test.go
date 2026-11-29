@@ -3,11 +3,12 @@
 
 //go:build blackbox
 
-// Locks the swap-refusal contract through the real CLI: `release sign` MUST
-// exit EX_CONFIG (78) when /proc/swaps reports an active swap area,
-// unless the operator passes --debug-allow-swap. The swap state is
-// injected via FORGE_CI_PROC_SWAPS (a test-only knob that
-// redirects the reader, NOT a policy override).
+// Locks the swap policy through the real CLI. When /proc/swaps reports an
+// active swap area, `release sign` reports it and signs by default; with
+// --enforce-swap-protection=true it MUST exit EX_CONFIG (78) without signing,
+// unless the operator passes --debug-allow-swap. The swap state is injected via
+// FORGE_CI_PROC_SWAPS (a test-only knob that redirects the reader, NOT a policy
+// override).
 
 package blackbox
 
@@ -15,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -54,56 +56,75 @@ func swapEnv(t *testing.T, key gpgKey, swapOn bool) map[string]string {
 	return env
 }
 
-// TestSwapRefusal_ReleaseSignRefusesWith78 verifies that `release
-// sign` exits with EX_CONFIG (78) and the actionable error message
-// when /proc/swaps reports an active swap area.
-func TestSwapRefusal_ReleaseSignRefusesWith78(t *testing.T) {
+// enforceSwap turns the report-only default into a refusal. It is a global flag,
+// read from the command line only, so it precedes the command.
+const enforceSwap = "--enforce-swap-protection=true"
+
+// TestSwapPolicy_ActiveSwapIsReportedUnlessEnforced pins both administrator
+// settings on a swap-enabled runner: the default warns and signs, enforcement
+// refuses with EX_CONFIG (78), actionable guidance and no signature.
+func TestSwapPolicy_ActiveSwapIsReportedUnlessEnforced(t *testing.T) {
 	t.Parallel()
 
 	requireTool(t, "gpg")
-	key := bootstrapGPGKey(t)
 
-	dir := t.TempDir()
-
-	ra := filepath.Join(dir, "release-artifacts")
-	if err := os.MkdirAll(ra, 0o755); err != nil {
-		t.Fatal(err)
-	}
-
-	if err := os.WriteFile(filepath.Join(ra, "app.tgz"), []byte("payload"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-
-	_, stderr, code := run(t, runOpts{
-		dir: dir,
-		env: swapEnv(t, key, true),
-	}, "release", "sign", "--file", filepath.Join("release-artifacts", "app.tgz"))
-
-	if code != exitConfig { // EX_CONFIG (sysexits.h)
-		t.Errorf("expected EX_CONFIG=78 with swap on, got %d\nstderr: %s", code, stderr)
-	}
-
-	for _, want := range []string{
-		"swap is enabled",
-		"swapoff",
-		"hosted runner",
-		"Sigstore",
-		"KMS",
+	for _, tc := range []struct {
+		name   string
+		global []string
+		want   int
+		stderr []string
+	}{
+		{"default signs and warns", nil, 0, []string{"::warning::", "enforce-swap-protection is false"}},
+		{"enforced refuses", []string{enforceSwap}, exitConfig, []string{
+			"swap is enabled",
+			"swapoff",
+			"hosted runner",
+			"Sigstore",
+			"KMS",
+		}},
 	} {
-		assertContains(t, "operator guidance", stderr, want)
-	}
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 
-	// The signature must NOT have been produced.
-	if fileExists(filepath.Join(ra, "app.tgz.asc")) {
-		t.Errorf("policy was bypassed — signature was created despite swap refusal")
+			key := bootstrapGPGKey(t)
+
+			dir := t.TempDir()
+
+			ra := filepath.Join(dir, "release-artifacts")
+			if err := os.MkdirAll(ra, 0o755); err != nil {
+				t.Fatal(err)
+			}
+
+			if err := os.WriteFile(filepath.Join(ra, "app.tgz"), []byte("payload"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+
+			env := swapEnv(t, key, true)
+			// The GHA output channel, so the warning is a workflow command.
+			env["GITHUB_ACTIONS"] = "true"
+			env["CI"] = "true"
+
+			args := slices.Concat(tc.global, []string{"release", "sign", "--file", filepath.Join("release-artifacts", "app.tgz")})
+
+			_, stderr, code := run(t, runOpts{dir: dir, env: env}, args...)
+			if code != tc.want {
+				t.Fatalf("exit %d, want %d\nstderr: %s", code, tc.want, stderr)
+			}
+
+			for _, want := range tc.stderr {
+				assertContains(t, tc.name, stderr, want)
+			}
+
+			if signed := fileExists(filepath.Join(ra, "app.tgz.asc")); signed != (tc.want == 0) {
+				t.Errorf("signature present = %t with exit %d", signed, code)
+			}
+		})
 	}
 }
 
-// TestSwapRefusal_ReleaseSignPassesWhenSwapOff verifies the inverse:
-// the binary signs normally when /proc/swaps shows no active swap.
-// Confirms the swap check is precisely scoped — it doesn't break the
-// happy path on swap-off runners.
-func TestSwapRefusal_ReleaseSignPassesWhenSwapOff(t *testing.T) {
+// TestSwapPolicy_EnforcedSwapOffSigns verifies that enforcement is precisely
+// scoped: it does not break signing on a swap-off runner.
+func TestSwapPolicy_EnforcedSwapOffSigns(t *testing.T) {
 	t.Parallel()
 
 	requireTool(t, "gpg")
@@ -123,7 +144,7 @@ func TestSwapRefusal_ReleaseSignPassesWhenSwapOff(t *testing.T) {
 	_, stderr, code := run(t, runOpts{
 		dir: dir,
 		env: swapEnv(t, key, false),
-	}, "release", "sign", "--file", filepath.Join("release-artifacts", "app.tgz"))
+	}, enforceSwap, "release", "sign", "--file", filepath.Join("release-artifacts", "app.tgz"))
 
 	if code != 0 {
 		t.Fatalf("expected exit 0 with swap off, got %d\nstderr: %s", code, stderr)
@@ -134,7 +155,7 @@ func TestSwapRefusal_ReleaseSignPassesWhenSwapOff(t *testing.T) {
 	}
 }
 
-// TestSwapRefusal_DebugFlagOnASwapFreeHostDoesNotWarn pins the other half of
+// TestSwapPolicy_DebugFlagOnASwapFreeHostDoesNotWarn pins the other half of
 // the override's contract: --debug-allow-swap waives an ACTIVE swap area, so on
 // a host with no swap it waives nothing and must stay quiet.
 //
@@ -142,7 +163,7 @@ func TestSwapRefusal_ReleaseSignPassesWhenSwapOff(t *testing.T) {
 // RELEASES". Emitting that when the policy was satisfied on its own terms is
 // how a loud warning becomes background noise — and this flag's whole value is
 // that seeing it means something.
-func TestSwapRefusal_DebugFlagOnASwapFreeHostDoesNotWarn(t *testing.T) {
+func TestSwapPolicy_DebugFlagOnASwapFreeHostDoesNotWarn(t *testing.T) {
 	t.Parallel()
 
 	requireTool(t, "gpg")
@@ -179,11 +200,11 @@ func TestSwapRefusal_DebugFlagOnASwapFreeHostDoesNotWarn(t *testing.T) {
 	}
 }
 
-// TestSwapRefusal_DebugFlagAllowsSigning verifies the documented
+// TestSwapPolicy_DebugFlagAllowsSigning verifies the documented
 // debug escape hatch through the real CLI: passing --debug-allow-swap
-// alongside a swap-on /proc/swaps allows signing to complete and
+// on a swap-on, enforcing runner allows signing to complete and
 // the operator gets a Warning annotation in CI logs.
-func TestSwapRefusal_DebugFlagAllowsSigning(t *testing.T) {
+func TestSwapPolicy_DebugFlagAllowsSigning(t *testing.T) {
 	t.Parallel()
 
 	requireTool(t, "gpg")
@@ -209,7 +230,7 @@ func TestSwapRefusal_DebugFlagAllowsSigning(t *testing.T) {
 	env["CI"] = "true"
 
 	_, stderr, code := run(t, runOpts{dir: dir, env: env},
-		"release", "sign", "--debug-allow-swap", "--file", filepath.Join("release-artifacts", "app.tgz"))
+		enforceSwap, "release", "sign", "--debug-allow-swap", "--file", filepath.Join("release-artifacts", "app.tgz"))
 
 	if code != 0 {
 		t.Fatalf("expected exit 0 with --debug-allow-swap set, got %d\nstderr: %s", code, stderr)
@@ -226,9 +247,9 @@ func TestSwapRefusal_DebugFlagAllowsSigning(t *testing.T) {
 	}
 }
 
-// TestSwapRefusal_UnreadableSwapStateSoftPasses pins the third branch of the
+// TestSwapPolicy_UnreadableSwapStateSoftPasses pins the third branch of the
 // policy, which neither test above reaches: when swap state cannot be read at
-// all, signing proceeds.
+// all, signing proceeds even under enforcement.
 //
 // That is deliberate, not an oversight — safeexec.RequireNoSwap documents it:
 // refusing without positive evidence of swap would block legitimate
@@ -239,7 +260,7 @@ func TestSwapRefusal_DebugFlagAllowsSigning(t *testing.T) {
 // deployments, and one that made the swap-ON path soft-pass would disable the
 // policy silently.
 // A missing file represents a non-Linux or /proc-less runner.
-func TestSwapRefusal_UnreadableSwapStateSoftPasses(t *testing.T) {
+func TestSwapPolicy_UnreadableSwapStateSoftPasses(t *testing.T) {
 	t.Parallel()
 
 	requireTool(t, "gpg")
@@ -286,7 +307,7 @@ func TestSwapRefusal_UnreadableSwapStateSoftPasses(t *testing.T) {
 			env["FORGE_CI_PROC_SWAPS"] = tc.swaps(t)
 
 			_, stderr, code := run(t, runOpts{dir: dir, env: env},
-				"release", "sign", "--file", filepath.Join("release-artifacts", "app.tgz"))
+				enforceSwap, "release", "sign", "--file", filepath.Join("release-artifacts", "app.tgz"))
 			if code != 0 {
 				t.Fatalf("indeterminate swap state refused signing: exit %d\nstderr: %s", code, stderr)
 			}
