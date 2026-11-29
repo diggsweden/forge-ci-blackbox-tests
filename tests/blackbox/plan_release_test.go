@@ -50,6 +50,39 @@ func TestPlanRelease_RunnerInputsAreRequiredOnAForge(t *testing.T) {
 	}
 }
 
+// TestPlanRelease_GitHubRefusesContainersSignedWithGPG: gpg cannot sign an
+// image, so a signed GitHub release with containers is refused before any build
+// rather than publishing them unsigned. A Cosign method composes the same
+// declaration, so the refusal is about the signer alone.
+func TestPlanRelease_GitHubRefusesContainersSignedWithGPG(t *testing.T) {
+	t.Parallel()
+
+	const withContainer = planGoArtifact + "containers:\n  - name: app\n    from: [app]\n"
+
+	plan := func(method string) (stderr string, code int) {
+		t.Helper()
+
+		repo := writeArtifactsRepo(t, withContainer+"sign:\n  method: "+method+"\n")
+		env := map[string]string{"CONFIG_PLAN_JSON": configPlanJSON(t, repo)}
+		_, stderr, code = run(t, runOpts{dir: repo, env: env}, "--provider", "github", "--runner", "github", "--json",
+			"plan", "release", "--tag", "v1.2.3", "--branch", "main", "--repository-visibility", "public",
+			"--runner-input", `build-runs-on-linux-amd64=["ubuntu-latest"]`)
+
+		return stderr, code
+	}
+
+	stderr, code := plan("gpg")
+	if code != exitConfig {
+		t.Fatalf("gpg with containers: exit %d, want %d: %s", code, exitConfig, stderr)
+	}
+
+	assertContains(t, "names the consequence", stderr, "would be published unsigned")
+
+	if stderr, code = plan("sigstore"); code != 0 {
+		t.Fatalf("sigstore with containers: exit %d: %s", code, stderr)
+	}
+}
+
 // TestPlanRelease_AndroidApplicationCarriesItsAPK: a release of an Android
 // application downloads the release APK beside the AAB, so the application
 // can be installed from the release itself.
