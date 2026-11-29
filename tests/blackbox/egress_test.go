@@ -28,6 +28,7 @@ package blackbox
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -140,12 +141,16 @@ type egressTally struct {
 	mu         sync.Mutex
 	seen       map[string]int
 	violations map[string]int
+	// agents holds, per refused host, the User-Agent of each attempt: an
+	// attempt whose tool tolerated the refusal fails no test, and the agent
+	// is then the only lead to the tool that made it.
+	agents map[string]map[string]bool
 }
 
 //nolint:gochecknoglobals // suite-wide audit: the proxy records, TestMain reports.
 var egress = struct {
 	tally egressTally
-}{tally: egressTally{seen: map[string]int{}, violations: map[string]int{}}}
+}{tally: egressTally{seen: map[string]int{}, violations: map[string]int{}, agents: map[string]map[string]bool{}}}
 
 // egressProxy starts the recording proxy on first use and returns its
 // host:port, or "" and the reason the audit is not running.
@@ -269,7 +274,7 @@ func serveEgressConn(conn net.Conn) {
 		host = h
 	}
 
-	if !auditEgressHost(host) {
+	if !auditEgressHost(host, req.UserAgent()) {
 		// Refused loudly: the fetching test fails naming the host, and
 		// the suite verdict lists it again.
 		refuseProxyRequest(conn, http.StatusForbidden, fmt.Sprintf("egress to %q is not in the suite allowlist\n", host))
@@ -341,7 +346,7 @@ func refuseProxyRequest(conn net.Conn, status int, reason string) {
 // per-test recordEgress in release_sign_no_egress_test.go is its sibling:
 // that one drops everything to prove zero egress; this one forwards
 // through the allowlist to audit legitimate egress.)
-func auditEgressHost(host string) bool {
+func auditEgressHost(host, agent string) bool {
 	allowed := egressHostAllowed(host)
 
 	egress.tally.mu.Lock()
@@ -349,11 +354,19 @@ func auditEgressHost(host string) bool {
 
 	if allowed {
 		egress.tally.seen[host]++
-	} else {
-		egress.tally.violations[host]++
+
+		return true
 	}
 
-	return allowed
+	egress.tally.violations[host]++
+
+	if egress.tally.agents[host] == nil {
+		egress.tally.agents[host] = map[string]bool{}
+	}
+
+	egress.tally.agents[host][cmp.Or(agent, "no User-Agent")] = true
+
+	return false
 }
 
 // egressAllowEnv names the comma-separated extra hosts. The proxy reads it
@@ -461,7 +474,8 @@ func reportEgress(out io.Writer) int {
 	fmt.Fprintf(&report, "%d host(s) outside the egress allowlist were refused:\n", len(hosts))
 
 	for _, host := range hosts {
-		fmt.Fprintf(&report, "  %-40s %d attempt(s)\n", host, egress.tally.violations[host])
+		fmt.Fprintf(&report, "  %-40s %d attempt(s), by %s\n", host, egress.tally.violations[host],
+			strings.Join(slices.Sorted(maps.Keys(egress.tally.agents[host])), "; "))
 	}
 
 	report.WriteString("Add legitimate hosts via " + egressAllowEnv + ", allowEgress in the test, or egressBaseAllowedHosts.\n")
