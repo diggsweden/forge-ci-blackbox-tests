@@ -56,9 +56,8 @@ func TestRemovedCommandsAndFlags_AreUsageErrors(t *testing.T) {
 		args    []string
 		wantErr string
 	}{
-		"release sbom-zip":                             {[]string{"release", "sbom-zip"}, "sbom-bundle"},
-		"sbom assemble --create-zip":                   {[]string{"sbom", "assemble", "--project-type", "maven", "--create-zip"}, "create-zip"},
-		"container validate artifacts --containerfile": {[]string{"container", "validate", "artifacts", "--project-type", "maven", "--artifact-dir", ".", "--containerfile", "Containerfile"}, "containerfile"},
+		"release sbom-zip":           {[]string{"release", "sbom-zip"}, "sbom-bundle"},
+		"sbom assemble --create-zip": {[]string{"sbom", "assemble", "--project-type", "maven", "--create-zip"}, "create-zip"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

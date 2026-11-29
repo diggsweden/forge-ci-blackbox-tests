@@ -18,19 +18,20 @@ import (
 // Container packaging needs the package that arrived, not a prescribed
 // dist/cli.js layout. Extraction strips package/ and consumes the archive;
 // missing, nested-only and corrupt archives must not pass the image job.
-func TestContainerExtractNPMTarball_PackageHandoff(t *testing.T) {
+func TestArtifactExtractNPMTarball_PackageHandoff(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {
 		name, archive string
 		corrupt       bool
 		want          int
+		wantErr       string
 	}{
 		{name: "tgz", archive: "demo.tgz"},
 		{name: "tar_gz", archive: "demo.tar.gz"},
-		{name: "missing", want: exitNoInput},
-		{name: "nested_only", archive: "nested/demo.tgz", want: exitNoInput},
-		{name: "corrupt", archive: "demo.tgz", corrupt: true, want: -1},
+		{name: "missing", want: exitNoInput, wantErr: "did not arrive"},
+		{name: "nested_only", archive: "nested/demo.tgz", want: exitNoInput, wantErr: "did not arrive"},
+		{name: "corrupt", archive: "demo.tgz", corrupt: true, want: exitDataErr, wantErr: "gzip: invalid header"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -50,11 +51,12 @@ func TestContainerExtractNPMTarball_PackageHandoff(t *testing.T) {
 				}
 			}
 
-			_, stderr, code := run(t, runOpts{dir: dir}, "container", "extract-npm-tarball")
-			if (tc.want >= 0 && code != tc.want) || (tc.want < 0 && code == 0) {
+			_, stderr, code := run(t, runOpts{dir: dir}, "artifact", "extract-npm-tarball")
+			if code != tc.want {
 				t.Fatalf("extract-npm-tarball exit %d, want %d: %s", code, tc.want, stderr)
 			}
 			if tc.want != 0 {
+				assertContains(t, "refusal", stderr, tc.wantErr)
 				if tc.archive != "" && !fileExists(filepath.Join(dir, tc.archive)) {
 					t.Error("a refused archive must remain available for diagnosis")
 				}

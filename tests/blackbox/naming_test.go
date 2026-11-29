@@ -24,7 +24,7 @@ type commandGroupDisposition struct {
 // so both a new command and a stale entry fail closed.
 func commandGroupCoverage() map[string]commandGroupDisposition {
 	return map[string]commandGroupDisposition{
-		"artifact":  {covered: true, reason: "artifact_digest_test.go"},
+		"artifact":  {covered: true, reason: "artifact_*"},
 		"build":     {covered: true, reason: "build_* and flow_*"},
 		"config":    {covered: true, reason: "config_*"},
 		"container": {covered: true, reason: "container_* and flow_container_first_test.go"},
