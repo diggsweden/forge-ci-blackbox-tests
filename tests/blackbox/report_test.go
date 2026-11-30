@@ -205,10 +205,9 @@ func TestReportPrerequisites_RendersStepSummary(t *testing.T) {
 
 		body := readFile(t, s.summary)
 		for _, want := range []string{
-			"Release Prerequisites",
+			"# ✓ Release request checks passed",
 			"branch",
 			"RELEASE_TOKEN",
-			"All selected prerequisite checks passed",
 			"Maven Central",
 			"NPM Registry",
 		} {
@@ -226,7 +225,7 @@ func TestReportPrerequisites_RendersStepSummary(t *testing.T) {
 			t.Fatalf("prerequisites (never fails the pipeline) exit %d", code)
 		}
 
-		assertContains(t, "summary", readFile(t, s.summary), "Prerequisites validation failed")
+		assertContains(t, "summary", readFile(t, s.summary), "# ✗ Release request checks failed")
 	})
 
 	t.Run("malformed_config_plan_is_config_error", func(t *testing.T) {
@@ -340,26 +339,64 @@ func TestReportSwiftLint_EnabledFailureFailsProcess(t *testing.T) {
 	})
 }
 
-// TestReportRelease_NamesImageSigningAndFinalPromotion: a GitHub release that
-// fails while signing its images or moving their final tags must name that
-// step in the summary, not show the release as created and the rest skipped.
-func TestReportRelease_NamesImageSigningAndFinalPromotion(t *testing.T) {
+// TestReportRelease_VerdictNamesWhereTheReleaseFailed: a GitHub release
+// opens its summary with the verdict and the job it failed at. A call that
+// ended before a job of it reported, such as a promotion rung whose
+// environment approval was rejected, still fails the release and is named.
+func TestReportRelease_VerdictNamesWhereTheReleaseFailed(t *testing.T) {
 	t.Parallel()
 
-	s := newReportSinks(t)
-	env := s.env
-	env["CREATE_RELEASE_RESULT"] = "success"
-	env["SIGN_IMAGES_RESULT"] = "success"
-	env["PROMOTE_FINAL_RESULT"] = "failure"
-	env["PROMOTE_DEV_RESULT"] = "skipped"
+	for _, tc := range []struct {
+		name     string
+		env      map[string]string
+		failedAt string
+		rows     []string
+	}{
+		{
+			name: "final_promotion",
+			env: map[string]string{
+				"CREATE_RELEASE_RESULT": "success", "SIGN_IMAGES_RESULT": "success",
+				"PROMOTE_FINAL_RESULT": "failure", "PROMOTE_RESULT": "failure",
+			},
+			failedAt: "Promote: release",
+			rows:     []string{"| `Sign: images` | ✓ |", "| `Promote: release` | ✗ |", "| `Publish: release` | ✓ |"},
+		},
+		{
+			name: "rung_that_never_reported",
+			env: map[string]string{
+				"CREATE_RELEASE_RESULT": "success", "SIGN_IMAGES_RESULT": "success",
+				"PROMOTE_FINAL_RESULT": "success", "PROMOTE_DEV_RESULT": "success",
+				"PROMOTE_RESULT": "failure", "PROMOTE_LADDER": "true",
+			},
+			failedAt: "Promote: staging",
+			rows:     []string{"| `Promote: dev` | ✓ |", "| `Promote: staging` | ✗ |"},
+		},
+		{
+			name:     "stage_call_without_result_json",
+			env:      map[string]string{"BUILD_STAGE_RESULT": "failure", "CREATE_RELEASE_RESULT": "skipped"},
+			failedAt: "Build",
+			rows:     []string{"| `Build` | ✗ |"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 
-	_, stderr, code := run(t, runOpts{dir: t.TempDir(), env: env}, "report", "release", "--release-version", "v1.2.3")
-	if code != 0 {
-		t.Fatalf("report release exit %d\nstderr: %s", code, stderr)
-	}
+			s := newReportSinks(t)
+			env := s.env
 
-	body := readFile(t, s.summary)
-	for _, want := range []string{"| Sign Images | ✓ |", "| Promote Image → final | ✗ |", "| Forge Release | ✓ |"} {
-		assertContains(t, "summary", body, want)
+			for key, value := range tc.env {
+				env[key] = value
+			}
+
+			_, stderr, code := run(t, runOpts{dir: t.TempDir(), env: env}, "report", "release", "--release-version", "v1.2.3")
+			if code != 0 {
+				t.Fatalf("report release exit %d\nstderr: %s", code, stderr)
+			}
+
+			body := readFile(t, s.summary)
+			for _, want := range append([]string{"# ✗ Release `v1.2.3` failed", "**Failed at:** `" + tc.failedAt + "`"}, tc.rows...) {
+				assertContains(t, "summary", body, want)
+			}
+		})
 	}
 }
