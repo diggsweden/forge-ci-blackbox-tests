@@ -66,14 +66,13 @@ profile.
 | Reproducibility of forge-ci-built Go binaries and container images | testsuite (`build_go_test.go`, `container_build_reproducibility_test.go`) |
 | `release sign --method=gpg` round-trip | testsuite (`release_sign_test.go`) |
 | Swap policy: reported by default, refused under `--enforce-swap-protection=true` | testsuite (`release_sign_swap_test.go`), injected swap state |
-| `artifact extract-npm-tarball` package hand-off | testsuite (`artifact_extract_npm_tarball_test.go`) |
 | Image build context admission: GitHub producer uploads need build output of their type, a Forgejo or GitLab overlay needs a file with content | testsuite (`artifact_download_context_test.go`, `release_dist_digest_test.go`) |
-| Release tags move only forward: promoting an older release line leaves `:v1` and `:latest` on the newer release | testsuite (`container_ledger_registry_test.go`) |
+| Release tags move only forward: promoting an older release line leaves `:v1` and `:latest` on the newer release; promotion copies the recorded digest, not a re-pushed candidate | testsuite (`container_release_images_test.go`) |
 | `report release` opens with the verdict and the job it failed at, a call that ended before reporting included | testsuite (`report_test.go`) |
 | Branch and tag publication refuses names shaped like release aliases (`v1`, `v1.2`, `2`) | testsuite (`container_publication_pointer_test.go`) |
 | `release sign --method=kms` + `validate artifact-signature` round-trip | testsuite (`release_sign_cosign_test.go`) |
 | `release sign --method=sigstore` (keyless via OIDC) | **not here**. Needs live Fulcio and Rekor; argv pinning is unit-tested in `forge-ci/internal/adapters/cosign` |
-| `container sign`, `container attest` and private base validation with real Cosign signature, CycloneDX and SLSA evidence | testsuite (`container_private_bases_test.go`), authenticated loopback registry, no public Sigstore services; the standalone `validate container-signature` command remains outside this scenario |
+| `container attest` and private base validation with a real Cosign signature (made with `cosign sign`), CycloneDX and SLSA evidence | testsuite (`container_private_bases_test.go`), authenticated loopback registry, no public Sigstore services; the standalone `validate container-signature` command remains outside this scenario |
 | Planned private parent fetch with the selected credential only, then the native build without registry access (`release-images plan`, `fetch-inputs`, `build`) | testsuite (`container_prepared_inputs_test.go`), real OCI bytes and native Buildah; refusal and tamper checks included |
 | `forge-ci doctor` setup-check command | testsuite (`doctor_test.go`, recommendations and the calling-workflow check) + parent repository (`forge-ci/cmd/forge-ci/smoke_test.go`) |
 | `forge-ci setup status` step list, agreeing with doctor | testsuite (`setup_test.go`) |

@@ -8,10 +8,9 @@
 // (release-images sign / promote / rollback / cleanup). It wraps the
 // digest-first ledger with short-lived registry auth and a rollback journal.
 //
-// The primitive layer underneath it is covered by container_ledger_test.go
-// (offline) and container_ledger_registry_test.go (registry-touching). This
-// file covers the boundary itself, daemonless: an in-process OCI registry, no
-// docker, no outbound network.
+// The offline ledger check is covered by container_ledger_test.go. This file
+// covers the boundary itself, registry effects included, daemonless: an
+// in-process OCI registry, no docker, no outbound network.
 //
 // Deliberately NOT covered here, so the gaps are visible rather than implied:
 //
@@ -26,10 +25,12 @@
 package blackbox
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -37,6 +38,8 @@ import (
 	"github.com/google/go-containerregistry/pkg/name"
 	"github.com/google/go-containerregistry/pkg/registry"
 	v1 "github.com/google/go-containerregistry/pkg/v1"
+	"github.com/google/go-containerregistry/pkg/v1/empty"
+	"github.com/google/go-containerregistry/pkg/v1/mutate"
 	"github.com/google/go-containerregistry/pkg/v1/random"
 	"github.com/google/go-containerregistry/pkg/v1/remote"
 )
@@ -54,8 +57,12 @@ type releaseImagesFixture struct {
 	journal   string
 }
 
+// stableTag matches a stable release tag, capturing its major and minor.
+var stableTag = regexp.MustCompile(`^v(\d+)\.(\d+)\.\d+$`)
+
 // seedReleaseImages starts an in-process registry, pushes a throwaway image at
-// the staging candidate tag, and records it in a ledger via `ledger add`.
+// the staging candidate tag, and records it in a ledger as release-images
+// publish would.
 func seedReleaseImages(t *testing.T, tag string) releaseImagesFixture {
 	t.Helper()
 
@@ -117,19 +124,23 @@ func seedReleaseImagesWithAPI(t *testing.T, tag string, packageAPI http.Handler)
 		journal:   filepath.Join(t.TempDir(), "image-promotions.jsonl"),
 	}
 
-	if _, stderr, code := run(t, runOpts{},
-		"container", "ledger", "add",
-		"--ledger", fix.ledger,
-		"--tag", tag,
-		"--role", "distroless",
-		"--ref", image+"@"+dig,
-		"--digest", dig,
-		"--final-tag", image+":"+tag,
-		"--moving-tag", image+":stable",
-		"--candidate-tag", candidate,
-	); code != 0 {
-		t.Fatalf("ledger add exit=%d stderr=%s", code, stderr)
+	// The ledger is the public release-images.json contract, written as
+	// release-images publish records it: the candidate staged for the final
+	// tag, then the release's minor and major aliases and the channel tag.
+	version := stableTag.FindStringSubmatch(tag)
+	if version == nil {
+		t.Fatalf("seed tag %q is not a stable vX.Y.Z release; only those carry aliases", tag)
 	}
+
+	major, minor := "v"+version[1], "v"+version[1]+"."+version[2]
+	writeReleaseImageLedger(t, fix.ledger, map[string]any{
+		"role":          "distroless",
+		"ref":           image + "@" + dig,
+		"digest":        dig,
+		"final_tag":     image + ":" + tag,
+		"moving_tags":   []string{image + ":" + minor, image + ":" + major, image + ":stable"},
+		"candidate_tag": candidate,
+	})
 
 	return fix
 }
@@ -187,7 +198,7 @@ func TestReleaseImagesPromote_RequiresRepositoryScope(t *testing.T) {
 // TestReleaseImagesPromote_LandsTheLedgerReleaseTags is the happy path of the
 // boundary Forge CI calls.
 //
-// Note what "release" means here: unlike a named `ledger promote --stage dev`,
+// Note what "release" means here: unlike a named stage (`--stage dev`),
 // which retains the final tag and moves a <base>:stage-dev pointer, release
 // promotion copies the candidate to the destinations the ledger entry carries:
 // final_tag and moving_tags (the release's v1.2 and v1 aliases, then the
@@ -222,6 +233,37 @@ func TestReleaseImagesPromote_LandsTheLedgerReleaseTags(t *testing.T) {
 
 	if got != fix.digest {
 		t.Errorf(":stable digest = %s, want %s (promoted candidate)", got, fix.digest)
+	}
+}
+
+// TestReleaseImagesPromote_NamedStageMovesOnlyItsPointer is the other half of
+// the stage model: a named stage keeps the final tag and moves its own
+// <base>:stage-<name> pointer, and moves none of the release's aliases.
+func TestReleaseImagesPromote_NamedStageMovesOnlyItsPointer(t *testing.T) {
+	t.Parallel()
+
+	fix := seedReleaseImages(t, "v1.2.3")
+
+	_, stderr, code := run(t, runOpts{env: map[string]string{"REGISTRY_TOKEN": "test-token"}},
+		"container", "release-images", "promote",
+		"--dist-dir", fix.distDir, "--ledger", fix.ledger, "--tag", "v1.2.3", "--stage", "dev",
+		"--registry", fix.host, "--registry-username", "tester", "--expected-image-repository", fix.image,
+		"--journal", filepath.Join(t.TempDir(), "image-promotions-dev.jsonl"))
+	if code != 0 {
+		t.Fatalf("release-images promote --stage dev exit=%d stderr=%s", code, stderr)
+	}
+
+	for _, tag := range []string{"stage-dev", "v1.2.3"} {
+		got, err := crane.Digest(fix.image+":"+tag, crane.Insecure, crane.WithContext(t.Context()))
+		if err != nil || got != fix.digest {
+			t.Errorf(":%s = %s (%v), want the recorded %s", tag, got, err, fix.digest)
+		}
+	}
+
+	for _, alias := range []string{"v1.2", "v1", "stable"} {
+		if _, err := crane.Digest(fix.image+":"+alias, crane.Insecure, crane.WithContext(t.Context())); err == nil {
+			t.Errorf(":%s was written by a named-stage promotion; only the release moves aliases", alias)
+		}
 	}
 }
 
@@ -533,5 +575,121 @@ func TestReleaseImagesRollback_SaysWhyThereIsNothingToRollBack(t *testing.T) {
 	// The two states must remain distinguishable.
 	if strings.Contains(stderr, "No promotion journal at") {
 		t.Error("an empty journal reports as a missing one; the two states are indistinguishable again")
+	}
+}
+
+// writeReleaseImageLedger writes entries as a release-images.json ledger.
+func writeReleaseImageLedger(t *testing.T, path string, entries ...map[string]any) {
+	t.Helper()
+
+	body, err := json.Marshal(entries)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.WriteFile(path, body, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestReleaseImagesPromote_IgnoresARepushedCandidate re-pushes the candidate
+// tag with different content after the ledger recorded it. Promotion copies
+// from the ledger's digest-pinned ref, so every release tag serves the
+// recorded digest; a promote that copied the candidate tag blind would
+// publish the re-pushed image instead.
+func TestReleaseImagesPromote_IgnoresARepushedCandidate(t *testing.T) {
+	t.Parallel()
+
+	fix := seedReleaseImages(t, "v1.2.3")
+
+	repushed, err := random.Image(2048, 1)
+	if err != nil {
+		t.Fatalf("random image: %v", err)
+	}
+
+	if err = crane.Push(repushed, fix.candidate, crane.Insecure, crane.WithContext(t.Context())); err != nil {
+		t.Fatalf("re-push candidate image: %v", err)
+	}
+
+	if _, stderr, code := runReleaseImages(t, fix, "v1.2.3", fix.image, "promote"); code != 0 {
+		t.Fatalf("release-images promote exit=%d stderr=%s", code, stderr)
+	}
+
+	for _, tag := range []string{"v1.2.3", "v1.2", "v1", "stable"} {
+		got, err := crane.Digest(fix.image+":"+tag, crane.Insecure, crane.WithContext(t.Context()))
+		if err != nil {
+			t.Fatalf("resolve :%s digest: %v", tag, err)
+		}
+
+		if got != fix.digest {
+			t.Errorf(":%s digest = %s, want the recorded %s, not the re-pushed candidate", tag, got, fix.digest)
+		}
+	}
+}
+
+// TestReleaseImagesPromote_OlderLineKeepsNewerTags releases v1.2.4 after
+// v1.3.0: its own minor alias moves, while the major alias and the channel tag
+// stay on the newer release.
+func TestReleaseImagesPromote_OlderLineKeepsNewerTags(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	fix := seedReleaseImages(t, "v1.2.4")
+
+	// push stores an image labelled as release builds label theirs.
+	push := func(version string, tags ...string) string {
+		t.Helper()
+
+		img, err := mutate.Config(empty.Image, v1.Config{Labels: map[string]string{"org.opencontainers.image.version": version}})
+		if err != nil {
+			t.Fatalf("labelled image: %v", err)
+		}
+
+		for _, tag := range tags {
+			if err = crane.Push(img, fix.image+":"+tag, crane.Insecure, crane.WithContext(ctx)); err != nil {
+				t.Fatalf("seed :%s: %v", tag, err)
+			}
+		}
+
+		digest, err := img.Digest()
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return digest.String()
+	}
+
+	newest := push("v1.3.0", "v1", "latest")
+	push("v1.2.3", "v1.2")
+	patch := push("v1.2.4", "staging-v1.2.4")
+
+	writeReleaseImageLedger(t, fix.ledger, map[string]any{
+		"role":          "distroless",
+		"ref":           fix.image + "@" + patch,
+		"digest":        patch,
+		"final_tag":     fix.image + ":v1.2.4",
+		"moving_tags":   []string{fix.image + ":v1.2", fix.image + ":v1", fix.image + ":latest"},
+		"candidate_tag": fix.candidate,
+	})
+
+	_, stderr, code := runReleaseImages(t, fix, "v1.2.4", fix.image, "promote")
+	if code != 0 {
+		t.Fatalf("release-images promote exit=%d stderr=%s", code, stderr)
+	}
+
+	for tag, want := range map[string]string{"v1.2.4": patch, "v1.2": patch, "v1": newest, "latest": newest} {
+		got, err := crane.Digest(fix.image+":"+tag, crane.Insecure, crane.WithContext(ctx))
+		if err != nil {
+			t.Fatalf("resolve :%s digest: %v", tag, err)
+		}
+
+		if got != want {
+			t.Errorf(":%s digest = %s, want %s", tag, got, want)
+		}
+	}
+
+	// The operator is told which tags this release left alone.
+	for _, tag := range []string{"v1", "latest"} {
+		assertContains(t, "promote (older line)", stderr, fix.image+":"+tag+" stays on the newer release v1.3.0")
 	}
 }

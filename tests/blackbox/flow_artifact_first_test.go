@@ -335,14 +335,14 @@ func TestFlow_ArtifactFirst_GoBinary(t *testing.T) {
 
 	proj := copyTree(t, fixture("go-hello"))
 
-	// 1. build go compile → dist/<goos>-<goarch>/<binary>-<goos>-<goarch>
+	// 1. build go run → dist/<goos>-<goarch>/<binary>-<goos>-<goarch>
 	//    Single-platform to keep the test fast; the multi-platform
 	//    matrix is exercised by build_go_test.go's reproducibility cascade.
 	if _, stderr, code := run(t, runOpts{dir: proj},
 		"build", "go", "run",
 		"--version", "v0.1.0",
 		"--platforms", "linux/amd64"); code != 0 {
-		t.Fatalf("step 1 go compile exit %d\nstderr: %s", code, stderr)
+		t.Fatalf("step 1 go run exit %d\nstderr: %s", code, stderr)
 	}
 
 	binary := filepath.Join(proj, "dist", "linux-amd64", "go-hello-linux-amd64")
@@ -431,12 +431,12 @@ func TestFlow_ArtifactFirst_CargoBinary(t *testing.T) {
 	binaryName := "cargo-hello-" + platformDir
 	binaryRelative := filepath.Join("dist", platformDir, binaryName)
 
-	// 1. build cargo compile → dist/<goos>-<goarch>/<binary>-<goos>-<goarch>
+	// 1. build cargo run → dist/<goos>-<goarch>/<binary>-<goos>-<goarch>
 	if _, stderr, code := run(t, runOpts{dir: proj},
 		"build", "cargo", "run",
 		"--version", "v0.3.1",
 		"--platforms", platform); code != 0 {
-		t.Fatalf("step 1 cargo compile exit %d\nstderr: %s", code, stderr)
+		t.Fatalf("step 1 cargo run exit %d\nstderr: %s", code, stderr)
 	}
 
 	binary := filepath.Join(proj, binaryRelative)

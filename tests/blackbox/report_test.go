@@ -242,61 +242,6 @@ func TestReportPrerequisites_RendersStepSummary(t *testing.T) {
 	})
 }
 
-// TestReportQualityCheck_AggregatesPassFail renders the PR quality-check table from
-// positional "name|enabled|result" args and aggregates a pass/fail footer.
-func TestReportQualityCheck_AggregatesPassFail(t *testing.T) {
-	t.Parallel()
-
-	t.Run("one_enabled_failure_fails_the_summary", func(t *testing.T) {
-		s := newReportSinks(t)
-
-		_, stderr, code := run(t, runOpts{dir: t.TempDir(), env: s.env},
-			"report", "status", "quality-check",
-			"lint-a|true|success", "swiftlint|true|failure",
-			"reuse|false|success", "megalint|true|skipped")
-		if code != 0 {
-			t.Fatalf("quality-check (summary-only, never fails) exit %d\nstderr: %s", code, stderr)
-		}
-
-		body := readFile(t, s.summary)
-		for _, want := range []string{"lint-a", "swiftlint", "Some checks failed"} {
-			assertContains(t, "summary", body, want)
-		}
-	})
-
-	t.Run("all_enabled_pass", func(t *testing.T) {
-		s := newReportSinks(t)
-
-		_, _, code := run(t, runOpts{dir: t.TempDir(), env: s.env},
-			"report", "status", "quality-check",
-			"lint-a|true|success", "reuse|false|success")
-		if code != 0 {
-			t.Fatalf("quality-check exit %d", code)
-		}
-
-		assertContains(t, "summary", readFile(t, s.summary), "All enabled checks passed")
-	})
-
-	// A malformed positional is kept as a row and rendered Unconfirmed, and the
-	// footer says so. It used to be dropped, which let a check spec that lost
-	// its pipes vanish from the table without a trace; the engine pins the
-	// fail-closed shape in TestParseQualityChecks_PreservesMalformedLinesAsUnconfirmed.
-	t.Run("malformed_arg_is_kept_as_unconfirmed", func(t *testing.T) {
-		s := newReportSinks(t)
-
-		_, _, code := run(t, runOpts{dir: t.TempDir(), env: s.env},
-			"report", "status", "quality-check", "bad", "good|true|success")
-		if code != 0 {
-			t.Fatalf("quality-check exit %d", code)
-		}
-
-		body := readFile(t, s.summary)
-		assertContains(t, "summary", body, "| good | ✓ Pass |")
-		assertContains(t, "summary", body, "| bad | Unconfirmed |")
-		assertContains(t, "summary", body, "Some enabled checks are skipped or unconfirmed")
-	})
-}
-
 // TestReportSwiftLint_EnabledFailureFailsProcess is the one report verb with an exit-code side
 // effect: an ENABLED linter reporting failure fails the process (exit 1),
 // after the summary is written; a disabled linter's failure is ignored.

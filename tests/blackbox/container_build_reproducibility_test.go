@@ -7,6 +7,7 @@ package blackbox
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -19,7 +20,8 @@ import (
 // into a fresh OCI layout, and compares the exported manifest digests: the same
 // epoch must give the same digest, and a different epoch a different one. The
 // second half is the control: without it, equal digests are also what a build
-// that ignored the epoch, or never ran, would produce.
+// that ignored the epoch, or never ran, would produce. A fake Trivy, with no
+// database, stands in for the scan every oci build runs on its layout.
 func TestContainerBuild_SourceDateEpochPinsTheDigest(t *testing.T) {
 	requireTool(t, "buildah")
 
@@ -33,12 +35,16 @@ func TestContainerBuild_SourceDateEpochPinsTheDigest(t *testing.T) {
 		}
 	}
 
-	env := map[string]string{"CONTAINERS_STORAGE_CONF": buildahStorageConf(t)}
+	fakes := installFakeTools(t, "trivy")
+	env := map[string]string{
+		"CONTAINERS_STORAGE_CONF": buildahStorageConf(t),
+		"PATH":                    fakes + string(os.PathListSeparator) + suitePATH(),
+	}
 
 	build := func(epoch string) string {
 		layout := filepath.Join(t.TempDir(), "layout")
 		if _, stderr, code := run(t, runOpts{dir: proj, env: env}, "container", "build",
-			"--mode", "oci", "--defer-scan", "--output-dir", layout,
+			"--mode", "oci", "--image-ref", "repro:test", "--output-dir", layout,
 			"--file", "Containerfile", "--platform", "linux/"+runtime.GOARCH,
 			"--source-date-epoch", epoch); code != 0 {
 			t.Fatalf("container build (epoch %s) exit %d\nstderr: %s", epoch, code, stderr)
@@ -55,6 +61,50 @@ func TestContainerBuild_SourceDateEpochPinsTheDigest(t *testing.T) {
 	if shifted := build("1800000000"); shifted == first {
 		t.Errorf("a different --source-date-epoch gave the same digest %s; the epoch does not reach the image", first)
 	}
+
+	if scans := strings.Count(fakeCalls(t, fakes), "trivy image "); scans != 3 {
+		t.Errorf("every build scans its layout: %d scans in\n%s", scans, fakeCalls(t, fakes))
+	}
+}
+
+// fakeTrivy reports a clean scan without a database: version names one, and
+// image writes an empty report for a layout that exists. Any other command is
+// refused.
+func fakeTrivy(_ string, args []string) int {
+	if len(args) == 0 {
+		return fakeFailed("no command")
+	}
+
+	switch args[0] {
+	case "version":
+		fmt.Println(`{"Version":"0.0.0-fake","VulnerabilityDB":{"Version":2,"UpdatedAt":"2026-01-01T00:00:00Z"}}`)
+
+		return 0
+	case "image":
+		input, output := flagValue(args, "--input"), flagValue(args, "--output")
+		if _, err := os.Stat(filepath.Join(input, "index.json")); err != nil || output == "" {
+			return fakeFailed("image needs an OCI --input and an --output: %v", err)
+		}
+
+		if err := os.WriteFile(output, []byte(`{"SchemaVersion":2,"Results":[]}`), 0o600); err != nil {
+			return fakeFailed("%v", err)
+		}
+
+		return 0
+	default:
+		return fakeFailed("unexpected command %q", args[0])
+	}
+}
+
+// flagValue is the value after flag in args, or empty.
+func flagValue(args []string, flag string) string {
+	for i, arg := range args[:max(len(args)-1, 0)] {
+		if arg == flag {
+			return args[i+1]
+		}
+	}
+
+	return ""
 }
 
 // ociManifestDigest returns the digest of the one manifest in the OCI layout,

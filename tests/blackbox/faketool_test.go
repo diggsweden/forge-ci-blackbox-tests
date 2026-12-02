@@ -28,6 +28,7 @@ func fakeTools() map[string]func(dir string, args []string) int {
 		"git-chglog": fakeRenderer,
 		"git-cliff":  fakeRenderer,
 		"ssh":        fakeSSH,
+		"trivy":      fakeTrivy,
 	}
 }
 

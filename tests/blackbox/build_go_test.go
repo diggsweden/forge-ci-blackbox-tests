@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-// TestGoBuild_Reproducible verifies that `forge-ci build go compile`
+// TestGoBuild_Reproducible verifies that `forge-ci build go run`
 // produces byte-identical binaries across runs when SOURCE_DATE_EPOCH
 // is fixed. Reproducible builds let a SHA256 stand in as a true
 // fingerprint of the inputs.

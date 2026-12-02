@@ -306,68 +306,6 @@ func TestPublishMavenCentralValidateArtifacts_RequiresSourcesAndJavadoc(t *testi
 	})
 }
 
-// TestPublishNPMFindTarball_TopLevelOnly covers the non-recursive top-level finder and
-// its machine output key.
-func TestPublishNPMFindTarball_TopLevelOnly(t *testing.T) {
-	t.Parallel()
-
-	t.Run("finds_toplevel_tarball", func(t *testing.T) {
-		dir := t.TempDir()
-		if err := os.WriteFile(filepath.Join(dir, "foo-1.0.0.tgz"), []byte("x"), 0o644); err != nil {
-			t.Fatal(err)
-		}
-
-		outFile := ghaOutputFile(t)
-
-		_, stderr, code := run(t, runOpts{
-			dir: dir,
-			env: map[string]string{"GITHUB_ACTIONS": "true", "GITHUB_OUTPUT": outFile},
-		}, "publish", "npm", "find-tarball")
-		if code != 0 {
-			t.Fatalf("find-tarball exit %d\nstderr: %s", code, stderr)
-		}
-
-		if got := parseGHAOutputs(t, outFile)["tarball"]; !strings.HasSuffix(got, "foo-1.0.0.tgz") {
-			t.Errorf("output tarball=%q, want a path ending foo-1.0.0.tgz", got)
-		}
-	})
-
-	t.Run("no_tarball_is_no_input", func(t *testing.T) {
-		_, stderr, code := run(t, runOpts{dir: t.TempDir()}, "publish", "npm", "find-tarball")
-		if code != exitNoInput {
-			t.Errorf("no tarball: exit %d, want 66 (EX_NOINPUT)", code)
-		}
-
-		assertContains(t, "no tarball", stderr, "no npm tarball file found")
-	})
-
-	// The "Only" in this test's name, which the two cases above do not check:
-	// a nested tarball must NOT be found. That is the whole distinction from
-	// publish google-play find-aab, which searches recursively — and a
-	// regression making this finder recursive would leave both cases above
-	// green while silently publishing whatever tarball happened to be deepest
-	// in the tree.
-	t.Run("nested_tarball_is_not_found", func(t *testing.T) {
-		dir := t.TempDir()
-
-		nested := filepath.Join(dir, "packages", "inner")
-		if err := os.MkdirAll(nested, 0o755); err != nil {
-			t.Fatal(err)
-		}
-
-		if err := os.WriteFile(filepath.Join(nested, "inner-1.0.0.tgz"), []byte("x"), 0o644); err != nil {
-			t.Fatal(err)
-		}
-
-		_, stderr, code := run(t, runOpts{dir: dir}, "publish", "npm", "find-tarball")
-		if code != exitNoInput {
-			t.Errorf("a tarball one directory down was picked up: exit %d, want 66\nstderr: %s", code, stderr)
-		}
-
-		assertContains(t, "nested tarball", stderr, "no npm tarball file found")
-	})
-}
-
 // TestPublishGooglePlayFindAAB_SearchesRecursively covers the RECURSIVE finder variant: an
 // .aab nested under the artifact dir must be discovered.
 func TestPublishGooglePlayFindAAB_SearchesRecursively(t *testing.T) {

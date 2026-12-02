@@ -79,7 +79,7 @@ func releaseFilesFixture(t *testing.T) string {
 	return root
 }
 
-func assetNames(t *testing.T, assetsJSON string) map[string]bool {
+func assetNames(t *testing.T, manifest string) map[string]bool {
 	t.Helper()
 
 	var doc struct {
@@ -87,8 +87,8 @@ func assetNames(t *testing.T, assetsJSON string) map[string]bool {
 			Name string `json:"name"`
 		} `json:"assets"`
 	}
-	if err := json.Unmarshal([]byte(readFile(t, assetsJSON)), &doc); err != nil {
-		t.Fatalf("parse %s: %v", assetsJSON, err)
+	if err := json.Unmarshal([]byte(readFile(t, manifest)), &doc); err != nil {
+		t.Fatalf("parse %s: %v", manifest, err)
 	}
 
 	names := map[string]bool{}
@@ -105,13 +105,15 @@ func TestReleaseFiles_AllowlistPublishesOnlyPublicAssets(t *testing.T) {
 	root := releaseFilesFixture(t)
 	manifest := "dist/fixture-release-files.json"
 
+	// A fresh manifest from GoReleaser discovery records the assets and the
+	// evidence classes for the signer.
 	_, stderr, code := run(t, runOpts{dir: root},
-		"release", "files", "collect", "--manifest", manifest, "--output", "assets.json")
+		"release", "files", "manifest", "--output", manifest)
 	if code != 0 {
-		t.Fatalf("collect exit %d\nstderr: %s", code, stderr)
+		t.Fatalf("manifest exit %d\nstderr: %s", code, stderr)
 	}
 
-	names := assetNames(t, filepath.Join(root, "assets.json"))
+	names := assetNames(t, filepath.Join(root, manifest))
 
 	wanted := map[string]bool{}
 	for _, want := range []string{
@@ -126,7 +128,7 @@ func TestReleaseFiles_AllowlistPublishesOnlyPublicAssets(t *testing.T) {
 		wanted[want] = true
 
 		if !names[want] {
-			t.Errorf("public asset missing from collect output: %s", want)
+			t.Errorf("public asset missing from the manifest: %s", want)
 		}
 	}
 
@@ -139,13 +141,6 @@ func TestReleaseFiles_AllowlistPublishesOnlyPublicAssets(t *testing.T) {
 		if !wanted[name] {
 			t.Errorf("internal file leaked into release assets: %s", name)
 		}
-	}
-
-	// The manifest records the evidence classes for the signer.
-	_, stderr, code = run(t, runOpts{dir: root},
-		"release", "files", "manifest", "--manifest", manifest, "--assets-json", "assets.json")
-	if code != 0 {
-		t.Fatalf("manifest exit %d\nstderr: %s", code, stderr)
 	}
 
 	// A named manifest has to exist, so the checksums are validated against
@@ -207,14 +202,9 @@ func TestReleaseFiles_ChecksumCrossChecksFailClosed(t *testing.T) {
 	root := releaseFilesFixture(t)
 	manifest := "dist/fixture-release-files.json"
 
-	if _, stderr, code := run(t, runOpts{dir: root},
-		"release", "files", "collect", "--manifest", manifest, "--output", "assets.json"); code != 0 {
-		t.Fatalf("collect exit %d\nstderr: %s", code, stderr)
-	}
-
 	// The cross-checks name the manifest, and a named manifest has to exist.
 	if _, stderr, code := run(t, runOpts{dir: root},
-		"release", "files", "manifest", "--manifest", manifest, "--assets-json", "assets.json"); code != 0 {
+		"release", "files", "manifest", "--output", manifest); code != 0 {
 		t.Fatalf("manifest exit %d\nstderr: %s", code, stderr)
 	}
 

@@ -50,7 +50,11 @@ func TestPrivateBaseValidation_RealEvidenceAndAuthenticatedRefusals(t *testing.T
 		}
 	}
 	refuse() // No signature.
-	invoke("container", "sign", "--method", "kms", "--key", private, ref)
+	// The publisher signs; forge-ci only verifies here, so sign with cosign.
+	sign := toolCommand(t, dir, env, "cosign", "sign", "--yes", "--use-signing-config=false", "--tlog-upload=false", "--key", private, ref)
+	if out, err := sign.CombinedOutput(); err != nil {
+		t.Fatalf("cosign sign: %v\n%s", err, out)
+	}
 	refuse() // Signature alone is insufficient.
 	sbom := filepath.Join(dir, "sbom.json")
 	if err := os.WriteFile(sbom, []byte(`{"bomFormat":"CycloneDX","specVersion":"1.6","version":1}`), 0o600); err != nil {

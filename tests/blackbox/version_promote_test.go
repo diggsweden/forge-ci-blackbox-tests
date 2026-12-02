@@ -5,7 +5,7 @@
 
 // Black-box coverage for the request → promote release flow: a human pushes
 // a SIGNED `release-request/vX.Y.Z` tag; forge-ci derives the release
-// identity + original-tagger trailers (`version release-context`), and creates
+// identity + original-tagger trailers (`version derive-release`), and creates
 // the final `vX.Y.Z` tag ONCE at the bump commit without force-push or tag
 // mutation (`version tag-release`). This drives the CLI commands the
 // version-bump workflow chains, and asserts the immutability invariants:

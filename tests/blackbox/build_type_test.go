@@ -4,9 +4,9 @@
 //go:build blackbox
 
 // Tests the build-type distinction at the artifact-shape level:
-// `build maven application` vs `build maven library`, `build npm
-// application` vs `build npm pack`, and Gradle's task-driven library
-// vs application convention.
+// `build maven run --build-type app` vs `--build-type lib`, `build npm
+// run` vs `build npm pack`, and Gradle's task-driven library vs
+// application convention.
 //
 // Cascade-level tests (build → SBOM → checksums → sign) live in
 // flow_artifact_first_test.go; this file only verifies what each
@@ -47,7 +47,7 @@ func TestBuildType_MavenApplication(t *testing.T) {
 	}
 }
 
-// TestBuildType_MavenLibrary verifies `build maven library` against
+// TestBuildType_MavenLibrary verifies `build maven run --build-type lib` against
 // the library-shaped fixture. The CLI selects the library lifecycle; the
 // fixture POM owns the plugins that attach sources and javadoc JARs.
 //
@@ -164,7 +164,7 @@ func TestBuildType_GradleApplication(t *testing.T) {
 }
 
 // TestBuildType_GradleLibraryTasks verifies the library convention:
-// drive `build gradle application` with explicit
+// drive `build gradle run` with explicit
 // `--tasks="jar sourcesJar javadocJar"` to produce all three lib
 // jars. The gradle-hello build.gradle needs `java { withSourcesJar();
 // withJavadocJar() }` for the tasks to register; we wire that up

@@ -6,6 +6,7 @@
 package blackbox
 
 import (
+	"archive/tar"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -13,6 +14,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -25,6 +27,7 @@ import (
 	"github.com/google/go-containerregistry/pkg/registry"
 	v1 "github.com/google/go-containerregistry/pkg/v1"
 	"github.com/google/go-containerregistry/pkg/v1/empty"
+	"github.com/google/go-containerregistry/pkg/v1/layout"
 	"github.com/google/go-containerregistry/pkg/v1/mutate"
 )
 
@@ -227,11 +230,8 @@ func TestPreparedInputs_OfflineBuildAndTamperRefusal(t *testing.T) {
 		if _, stderr, code := run(t, runOpts{dir: root, env: env}, args...); code != 0 || !fileExists(metadata(root)) {
 			t.Fatalf("offline build: exit=%d %s", code, stderr)
 		}
-		output := filepath.Join(root, "extracted")
-		_, stderr, code := run(t, runOpts{dir: root}, "container", "layout", "extract-files",
-			"--layout-dir", filepath.Join(root, "staged", arch, "layout"), "--output-dir", output, "--paths", "/payload")
-		if code != 0 || readFile(t, filepath.Join(output, "payload")) != "offline-parent-build\n" {
-			t.Fatalf("offline output payload: exit=%d %s", code, stderr)
+		if got := layoutFile(t, filepath.Join(root, "staged", arch, "layout"), "payload"); got != "offline-parent-build\n" {
+			t.Fatalf("offline output payload = %q", got)
 		}
 	})
 }
@@ -280,5 +280,47 @@ func TestPreparedInputs_FetchUsesOnlyTheSelectedCredential(t *testing.T) {
 	}
 	if fixture.writes.Load() != writes {
 		t.Fatal("input fetch mutated the registry")
+	}
+}
+
+// layoutFile reads one file from the flattened filesystem of the single image
+// in an OCI layout directory.
+func layoutFile(t *testing.T, dir, name string) string {
+	t.Helper()
+
+	index, err := layout.ImageIndexFromPath(dir)
+	if err != nil {
+		t.Fatalf("read layout %s: %v", dir, err)
+	}
+
+	manifest, err := index.IndexManifest()
+	if err != nil || len(manifest.Manifests) != 1 {
+		t.Fatalf("layout %s: want one image, got %v (%v)", dir, manifest, err)
+	}
+
+	img, err := index.Image(manifest.Manifests[0].Digest)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	flat := mutate.Extract(img)
+	defer func() { _ = flat.Close() }()
+
+	files := tar.NewReader(flat)
+	for {
+		header, err := files.Next()
+		if err != nil {
+			t.Fatalf("layout %s has no %s: %v", dir, name, err)
+		}
+
+		// Layers spell the same file "payload", "./payload" or "/payload".
+		if path.Clean("/"+header.Name) == "/"+name {
+			body, err := io.ReadAll(files)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			return string(body)
+		}
 	}
 }

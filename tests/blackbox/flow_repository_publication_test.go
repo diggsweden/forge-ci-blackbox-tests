@@ -7,19 +7,11 @@ package blackbox
 
 import (
 	"encoding/json"
-	"net/http"
 	"net/http/httptest"
-	"path/filepath"
-	"slices"
 	"strings"
-	"sync/atomic"
 	"testing"
 
-	"github.com/google/go-containerregistry/pkg/name"
 	"github.com/google/go-containerregistry/pkg/registry"
-	"github.com/google/go-containerregistry/pkg/v1/mutate"
-	"github.com/google/go-containerregistry/pkg/v1/random"
-	"github.com/google/go-containerregistry/pkg/v1/remote"
 )
 
 func repositoryFlowJSON(t *testing.T, opts runOpts, args ...string) map[string]string {
@@ -65,7 +57,7 @@ func repositoryFlowContext(forge, repository, namespace string) map[string]strin
 	return values
 }
 
-func TestFlow_RepositoryContextThroughPublication(t *testing.T) {
+func TestFlow_RepositoryContextThroughNamespace(t *testing.T) {
 	t.Parallel()
 
 	// foreign is the refusal under another owner: a rule failure, or a
@@ -82,12 +74,7 @@ func TestFlow_RepositoryContextThroughPublication(t *testing.T) {
 		t.Run(tc.forge+"/"+tc.repository, func(t *testing.T) {
 			t.Parallel()
 
-			var requests atomic.Int64
-			handler := registry.New()
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				requests.Add(1)
-				handler.ServeHTTP(w, r)
-			}))
+			server := httptest.NewServer(registry.New())
 			defer server.Close()
 
 			host := server.Listener.Addr().String()
@@ -113,98 +100,6 @@ func TestFlow_RepositoryContextThroughPublication(t *testing.T) {
 					t.Fatalf("namespace %s: exit=%d, want %d; stderr=%s", owner, code, want, stderr)
 				}
 			}
-
-			metadata := repositoryFlowJSON(t, opts, "container", "metadata", "--image-name", image,
-				"--tag-rules", "type=ref,event=tag\ntype=raw,value=Release_1", "--emit-labels",
-				"--source-ref-name", "v1.2.3", "--source-ref-type", "tag", "--source-revision", strings.Repeat("a", 40),
-				"--source-date-epoch", "1700000000", "--oci-description", "fixture", "--oci-license", "MIT")
-			var document struct {
-				Tags   []string          `json:"tags"`
-				Labels map[string]string `json:"labels"`
-			}
-			if err := json.Unmarshal([]byte(metadata["json"]), &document); err != nil {
-				t.Fatal(err)
-			}
-			if !slices.Equal(document.Tags, []string{image + ":v1.2.3", image + ":Release_1"}) || metadata["staging-tag"] != image+":staging-v1.2.3" {
-				t.Fatalf("release tag context lost: %+v", metadata)
-			}
-			if document.Labels["org.opencontainers.image.source"] != "https://forge.invalid/"+tc.repository || document.Labels["org.opencontainers.image.revision"] != strings.Repeat("a", 40) {
-				t.Fatalf("source spelling or released revision changed: %+v", document.Labels)
-			}
-
-			publishRepositoryFlow(t, opts, image, append(document.Tags, metadata["staging-tag"]), document.Labels, &requests)
 		})
-	}
-}
-
-func publishRepositoryFlow(t *testing.T, opts runOpts, image string, tags []string, labels map[string]string, requests *atomic.Int64) {
-	t.Helper()
-
-	child, err := random.Image(128, 1)
-	if err != nil {
-		t.Fatal(err)
-	}
-	config, err := child.ConfigFile()
-	if err != nil {
-		t.Fatal(err)
-	}
-	config.OS, config.Architecture, config.Config.Labels = "linux", "amd64", labels
-	child, err = mutate.ConfigFile(child, config)
-	if err != nil {
-		t.Fatal(err)
-	}
-	seed, err := name.NewTag(image+":build", name.Insecure)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = remote.Write(seed, child, remote.WithContext(t.Context())); err != nil {
-		t.Fatal(err)
-	}
-	digest, err := child.Digest()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	markers := filepath.Join(opts.dir, "digests")
-	if _, stderr, code := run(t, opts, "container", "write-digest-marker", "--digest", digest.String(), "--digests-dir", markers); code != 0 {
-		t.Fatalf("digest marker: exit=%d stderr=%s", code, stderr)
-	}
-	base := []string{"container", "manifest", "merge", "--image-name", image, "--digests-dir", markers, "--tags"}
-	before := requests.Load()
-	foreign := strings.SplitN(image, "/", 2)[0] + "/other/app:v1.2.3"
-	if _, stderr, code := run(t, opts, append(base, foreign)...); code != exitValidation || requests.Load() != before {
-		t.Fatalf("foreign tag was not refused before registry I/O: exit=%d stderr=%s", code, stderr)
-	}
-	if _, stderr, code := run(t, opts, append(base, strings.Join(tags, "\n"))...); code != 0 {
-		t.Fatalf("manifest publication: exit=%d stderr=%s", code, stderr)
-	}
-
-	for _, tag := range tags {
-		ref, parseErr := name.NewTag(tag, name.Insecure)
-		if parseErr != nil {
-			t.Fatal(parseErr)
-		}
-		index, fetchErr := remote.Index(ref, remote.WithContext(t.Context()))
-		if fetchErr != nil {
-			t.Fatal(fetchErr)
-		}
-		manifest, manifestErr := index.IndexManifest()
-		if manifestErr != nil {
-			t.Fatal(manifestErr)
-		}
-		if len(manifest.Manifests) != 1 || manifest.Manifests[0].Digest != digest {
-			t.Fatalf("published %s with wrong children: %+v", tag, manifest)
-		}
-		stored, imageErr := index.Image(digest)
-		if imageErr != nil {
-			t.Fatal(imageErr)
-		}
-		storedConfig, configErr := stored.ConfigFile()
-		if configErr != nil {
-			t.Fatal(configErr)
-		}
-		if storedConfig.Config.Labels["org.opencontainers.image.source"] != labels["org.opencontainers.image.source"] {
-			t.Fatal("publication changed source identity")
-		}
 	}
 }
