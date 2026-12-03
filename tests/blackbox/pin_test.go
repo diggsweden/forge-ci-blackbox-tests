@@ -14,7 +14,7 @@ import (
 func TestPin_MovesConsumerPinsAndKeepsReleaseHistory(t *testing.T) {
 	t.Parallel()
 
-	const origin = "https://github.com/example/forge-ci"
+	const origin = "https://gitlab.example.invalid/example/forge-ci"
 	upstream := initGitRepo(t, nil, func(repo string, git func(...string) error) {
 		seedCommit(t, repo, git)
 		mustGit(t, git, "tag", "v1.0.0")
@@ -24,13 +24,13 @@ func TestPin_MovesConsumerPinsAndKeepsReleaseHistory(t *testing.T) {
 	})
 	old := gitAt(t, upstream, "rev-parse", "v1.0.0")
 	next := gitAt(t, upstream, "rev-parse", "v1.1.0")
-	workflow := "jobs:\n  ci:\n    uses: example/forge-ci/.github/workflows/ci.yml@"
+	component := "include:\n  - component: 'gitlab.example.invalid/example/forge-ci/check@"
+	project := "  - project: example/forge-ci\n    file: /templates/check.yml\n    ref: "
 	files := []struct {
 		path, before, after string
 		tracked             bool
 	}{
-		{".github/workflows/ci.yml", workflow + old + " # v1.0.0\n", workflow + next + " # v1.1.0\n", true},
-		{".gitlab-ci.yml", "include:\n  - project: example/forge-ci\n    ref: " + old + "\n", "include:\n  - project: example/forge-ci\n    ref: " + next + "\n", true},
+		{".gitlab-ci.yml", component + old + "' # v1.0.0\n" + project + old + "\n", component + next + "' # v1.1.0\n" + project + next + "\n", true},
 		{"CHANGELOG.md", "Previously pinned " + old + "\n", "Previously pinned " + old + "\n", true},
 		{"local-notes.txt", old + "\n", old + "\n", false},
 	}
@@ -54,7 +54,7 @@ func TestPin_MovesConsumerPinsAndKeepsReleaseHistory(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("forge-ci pin exit %d\nstdout: %s\nstderr: %s", code, stdout, stderr)
 	}
-	assertContains(t, "pin summary", stdout, old+" -> "+next+" (v1.1.0) in 2 file(s)")
+	assertContains(t, "pin summary", stdout, old+" -> "+next+" (v1.1.0) in 1 file(s)")
 	for _, file := range files {
 		if got := readFile(t, filepath.Join(consumer, file.path)); got != file.after {
 			t.Errorf("%s after pin = %q, want %q", file.path, got, file.after)

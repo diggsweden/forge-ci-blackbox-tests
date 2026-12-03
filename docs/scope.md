@@ -77,7 +77,7 @@ profile.
 | `forge-ci doctor` setup-check command | testsuite (`doctor_test.go`, recommendations and the calling-workflow check) + parent repository (`forge-ci/cmd/forge-ci/smoke_test.go`) |
 | `forge-ci setup status` step list, agreeing with doctor | testsuite (`setup_test.go`) |
 | `forge-ci docs` pages built into the binary | testsuite (`docs_test.go`) |
-| `forge-ci pin` updates a consumer's tracked GitHub and GitLab pins while preserving its changelog and untracked files | testsuite (`pin_test.go`), local Git repositories |
+| `forge-ci pin` updates a GitLab-only consumer's component and project pins while preserving its changelog and untracked files | testsuite (`pin_test.go`), local Git repositories; Actions-style workflow pins are tested in the parent repository |
 | `plan release` runner-input refusal and refusal of GitHub containers without a Cosign signer, the release APK of an Android application in the transfer plan, and `plan release-file-signing` (GPG or Cosign for checksums and SBOMs) | testsuite (`plan_release_test.go`) |
 | Exit-code classes, including 78 for a missing tool and 69 only for an unreachable host | testsuite (`cli_exit_codes_test.go`) |
 | `container validate image-names` and `container validate rebuilds` advisory warnings, clean cases and zero exit status | testsuite (`container_validate_warnings_test.go`); no image build or pull |
