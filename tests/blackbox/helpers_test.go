@@ -1153,35 +1153,41 @@ var defaultSigstoreRootFixture = sync.OnceValue(func() string {
 	return suiteFixture(f.Name())
 })
 
-// misePath returns base augmented with every directory reported by
-// `mise bin-paths` that isn't already in base. Result: a clean
-// shell `go test` invocation still sees mise-managed toolchains
-// (node, java, cargo, …) without requiring `mise activate` in the
-// caller's environment.
-//
-// Failures (mise not installed, command error) silently fall back
-// to the original PATH so the helper never blocks a test that
-// doesn't need mise.
+// misePath prepends installed suite tools and drops the Mise shim directory.
+// Shims resolve tools again at execution time using the fixture's directory
+// and can consult the developer's personal config instead of the suite's.
 func misePath(base string) string {
-	seen := map[string]bool{}
-	for _, dir := range filepath.SplitList(base) {
-		seen[dir] = true
-	}
-
-	var add []string
+	seen := map[string]bool{filepath.Join(miseDataDir(), "shims"): true}
+	var dirs []string
 
 	for _, dir := range miseBinPaths() {
 		if !seen[dir] {
-			add = append(add, dir)
+			dirs = append(dirs, dir)
 			seen[dir] = true
 		}
 	}
 
-	if len(add) == 0 {
-		return base
+	for _, dir := range filepath.SplitList(base) {
+		if dir != "" && !seen[filepath.Clean(dir)] {
+			dirs = append(dirs, dir)
+			seen[filepath.Clean(dir)] = true
+		}
 	}
 
-	return strings.Join(append(add, base), string(os.PathListSeparator))
+	return strings.Join(dirs, string(os.PathListSeparator))
+}
+
+func miseDataDir() string {
+	if dir := os.Getenv("MISE_DATA_DIR"); filepath.IsAbs(dir) {
+		return dir
+	}
+	if dir := os.Getenv("XDG_DATA_HOME"); filepath.IsAbs(dir) {
+		return filepath.Join(dir, "mise")
+	}
+
+	home, _ := os.UserHomeDir()
+
+	return filepath.Join(home, ".local", "share", "mise")
 }
 
 // miseBinPaths runs `mise bin-paths` once per process, resolving mise against
@@ -1199,7 +1205,21 @@ var miseBinPaths = sync.OnceValue(func() []string {
 	defer cancel()
 
 	cmd := exec.CommandContext(ctx, "mise", "bin-paths")
-	cmd.Env = append(os.Environ(), "MISE_OFFLINE=1")
+	config := filepath.Join(suiteDir, ".mise.toml")
+	home, _ := os.UserHomeDir()
+	// Resolve from the filesystem root so neither the caller nor the
+	// checkout's parent can supply local config. Read only the suite pin
+	// file, without inheriting the caller's Mise configuration or trust.
+	cmd.Dir = filepath.VolumeName(suiteDir) + string(os.PathSeparator)
+	cmd.Env = []string{
+		"PATH=" + os.Getenv("PATH"),
+		"HOME=" + home,
+		"MISE_DATA_DIR=" + miseDataDir(),
+		"MISE_GLOBAL_CONFIG_FILE=" + config,
+		"MISE_SYSTEM_CONFIG_FILE=" + filepath.Join(os.DevNull, "mise.toml"),
+		"MISE_TRUSTED_CONFIG_PATHS=" + config,
+		"MISE_OFFLINE=1",
+	}
 	cmd.WaitDelay = time.Second
 
 	out, err := cmd.Output()

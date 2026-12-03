@@ -27,18 +27,10 @@ func inertShebangs() map[string]string {
 	}
 }
 
-// inheritedEnvs are the declarations that hand a subprocess the caller's own
-// environment. Everything else runs in isolatedEnv or an explicit closed one.
-func inheritedEnvs() map[string]string {
-	return map[string]string{
-		"helpers_test.go:miseBinPaths": "mise finds its installs from the caller's environment; isolatedEnv is built from this answer",
-	}
-}
-
 // TestSubprocessHygiene_FakesAndEnvironments keeps the rules for the suite's
 // own subprocesses in the Go sources of the suite and its scripts tests: no
-// shebang outside inertShebangs, no append(os.Environ(), …) outside
-// inheritedEnvs, and no syscall.ForkLock, which a test only needs to write
+// shebang outside inertShebangs, no append(os.Environ(), …), and no
+// syscall.ForkLock, which a test only needs to write
 // an executable and run it.
 func TestSubprocessHygiene_FakesAndEnvironments(t *testing.T) {
 	t.Parallel()
@@ -56,7 +48,7 @@ func TestSubprocessHygiene_FakesAndEnvironments(t *testing.T) {
 		t.Fatalf("found %d Go files; this guard would pass whatever the sources contain", len(files))
 	}
 
-	usedShebangs, usedEnvs := map[string]bool{}, map[string]bool{}
+	usedShebangs := map[string]bool{}
 	fset := token.NewFileSet()
 	for _, path := range files {
 		file, err := parser.ParseFile(fset, path, nil, parser.SkipObjectResolution)
@@ -81,11 +73,7 @@ func TestSubprocessHygiene_FakesAndEnvironments(t *testing.T) {
 					}
 				case *ast.CallExpr:
 					if ident, ok := node.Fun.(*ast.Ident); ok && ident.Name == "append" && len(node.Args) > 0 && isEnvironCall(node.Args[0]) {
-						key := name + ":" + declName(decl)
-						usedEnvs[key] = true
-						if inheritedEnvs()[key] == "" {
-							t.Errorf("%s: the caller's environment reaches a subprocess; use isolatedEnv or a closed one", fset.Position(node.Pos()))
-						}
+						t.Errorf("%s: the caller's environment reaches a subprocess; use isolatedEnv or a closed one", fset.Position(node.Pos()))
 					}
 				}
 
@@ -96,11 +84,6 @@ func TestSubprocessHygiene_FakesAndEnvironments(t *testing.T) {
 	for name := range inertShebangs() {
 		if !usedShebangs[name] {
 			t.Errorf("inertShebangs names %s, which has no shebang literal; remove the entry", name)
-		}
-	}
-	for key := range inheritedEnvs() {
-		if !usedEnvs[key] {
-			t.Errorf("inheritedEnvs names %s, which no longer inherits; remove the entry", key)
 		}
 	}
 }
@@ -119,20 +102,4 @@ func isEnvironCall(expr ast.Expr) bool {
 	selector, ok := call.Fun.(*ast.SelectorExpr)
 
 	return ok && isPackageSelector(selector, "os", "Environ")
-}
-
-// declName names a top-level function or the first name a var declares.
-func declName(decl ast.Decl) string {
-	switch decl := decl.(type) {
-	case *ast.FuncDecl:
-		return decl.Name.Name
-	case *ast.GenDecl:
-		for _, spec := range decl.Specs {
-			if value, ok := spec.(*ast.ValueSpec); ok {
-				return value.Names[0].Name
-			}
-		}
-	}
-
-	return ""
 }
