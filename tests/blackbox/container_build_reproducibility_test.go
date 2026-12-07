@@ -13,6 +13,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 // TestContainerBuild_SourceDateEpochPinsTheDigest builds one native image three
@@ -70,13 +71,20 @@ func TestContainerBuild_SourceDateEpochPinsTheDigest(t *testing.T) {
 // fakeTrivy reports a clean scan without a database: version names one, and
 // image writes an empty report for a layout that exists. Any other command is
 // refused.
-func fakeTrivy(_ string, args []string) int {
+func fakeTrivy(dir string, args []string) int {
 	if len(args) == 0 {
 		return fakeFailed("no command")
 	}
 
 	switch args[0] {
 	case "version":
+		if body, err := os.ReadFile(filepath.Join(dir, "version.json")); err == nil {
+			fmt.Print(string(body))
+
+			return 0
+		} else if !os.IsNotExist(err) {
+			return fakeFailed("%v", err)
+		}
 		fmt.Println(`{"Version":"0.0.0-fake","VulnerabilityDB":{"Version":2,"UpdatedAt":"2026-01-01T00:00:00Z"}}`)
 
 		return 0
@@ -86,7 +94,13 @@ func fakeTrivy(_ string, args []string) int {
 			return fakeFailed("image needs an OCI --input and an --output: %v", err)
 		}
 
-		if err := os.WriteFile(output, []byte(`{"SchemaVersion":2,"Results":[]}`), 0o600); err != nil {
+		report, err := os.ReadFile(filepath.Join(dir, "scan.json"))
+		if os.IsNotExist(err) {
+			report = []byte(`{"SchemaVersion":2,"Results":[]}`)
+		} else if err != nil {
+			return fakeFailed("%v", err)
+		}
+		if err := os.WriteFile(output, report, 0o600); err != nil {
 			return fakeFailed("%v", err)
 		}
 
@@ -161,4 +175,69 @@ func ociManifestDigest(t *testing.T, layout string) string {
 	}
 
 	return index.Manifests[0].Digest
+}
+
+func TestContainerBuild_RestrictedScanControlsLayoutAdmission(t *testing.T) {
+	requireTool(t, "buildah")
+	storage := buildahStorageConf(t)
+	for _, tc := range []struct {
+		name string
+		code int
+	}{{"clean", 0}, {"finding", exitValidation}, {"stale Java database", exitConfig}, {"missing Java database", exitConfig}} {
+		t.Run(tc.name, func(t *testing.T) {
+			root, cache, fakes := t.TempDir(), t.TempDir(), installFakeTools(t, "trivy")
+			writeHandoffFile(t, filepath.Join(root, "Containerfile"), "FROM scratch\nCOPY payload /payload\n")
+			writeHandoffFile(t, filepath.Join(root, "payload"), "fixture")
+			writeHandoffFile(t, filepath.Join(cache, "db/trivy.db"), "fixture")
+			if tc.name != "missing Java database" {
+				writeHandoffFile(t, filepath.Join(cache, "java-db/trivy-java.db"), "fixture")
+			}
+			now := time.Now().UTC().Format(time.RFC3339)
+			java := now
+			if tc.name == "stale Java database" {
+				java = "2000-01-01T00:00:00Z"
+			}
+			writeHandoffFile(t, filepath.Join(fakes, "version.json"), fmt.Sprintf(`{"VulnerabilityDB":{"Version":2,"UpdatedAt":%q},"JavaDB":{"Version":1,"UpdatedAt":%q}}`, now, java))
+			if tc.name == "finding" {
+				writeHandoffFile(t, filepath.Join(fakes, "scan.json"), `{"SchemaVersion":2,"Results":[{"Target":"fixture","Vulnerabilities":[{"VulnerabilityID":"CVE-2000-0001","Severity":"CRITICAL","PkgName":"fixture","InstalledVersion":"1","FixedVersion":"2"}]}]}`)
+			}
+			layout := filepath.Join(t.TempDir(), "layout")
+			report := filepath.Join(root, "trivy-results.json")
+			writeHandoffFile(t, report, "old success")
+			env := map[string]string{"CONTAINERS_STORAGE_CONF": storage, "PATH": fakes + string(os.PathListSeparator) + suitePATH()}
+			stdout, stderr, code := run(t, runOpts{dir: root, env: env}, "--enforce", "vulnerabilities=true", "container", "build", "--mode", "oci", "--image-ref", "restricted:test", "--output-dir", layout, "--file", "Containerfile", "--platform", "linux/"+runtime.GOARCH, "--trivy-cache-dir", cache, "--trivy-db-max-age", "24h")
+			if code != tc.code {
+				t.Fatalf("exit=%d want %d: %s %s", code, tc.code, stdout, stderr)
+			}
+			if code == 0 {
+				ociManifestDigest(t, layout)
+			} else if _, err := os.Stat(layout); !os.IsNotExist(err) {
+				t.Fatalf("refused layout stat: %v", err)
+			}
+			calls := fakeCalls(t, fakes)
+			if code == exitConfig {
+				if _, err := os.Stat(report); !os.IsNotExist(err) || strings.Contains(calls, "trivy image ") {
+					t.Fatalf("scan without usable DB: report stat=%v calls=%s", err, calls)
+				}
+
+				return
+			}
+			for _, line := range strings.Split(strings.TrimSpace(calls), "\n") {
+				if !strings.Contains(line, "--cache-dir "+cache) {
+					t.Fatalf("lost selected cache: %s", line)
+				}
+				if strings.HasPrefix(line, "trivy image ") {
+					for _, flag := range []string{"--skip-db-update", "--skip-java-db-update", "--offline-scan"} {
+						if !strings.Contains(line, flag) {
+							t.Fatalf("missing %s: %s", flag, line)
+						}
+					}
+				}
+			}
+			got := readFile(t, report)
+			if !json.Valid([]byte(got)) || strings.Contains(got, "CVE-2000-0001") != (tc.name == "finding") {
+				t.Fatalf("unexpected scan report: %s", got)
+			}
+		})
+	}
 }
