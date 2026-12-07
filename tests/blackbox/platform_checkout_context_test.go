@@ -292,3 +292,32 @@ func expectedCheckoutMetadataAuth(want checkoutMetadataRequest, forge, mode, sec
 
 	return want
 }
+
+func TestPlatformCheckout_GitHubMetadataIgnoresOtherRunnersAPIAlias(t *testing.T) {
+	t.Parallel()
+	for _, runner := range []string{"forgejo", "gitlab"} {
+		t.Run(runner, func(t *testing.T) {
+			requests := make(chan checkoutMetadataRequest, 4)
+			target := checkoutMetadataServer(t, "target", requests)
+			foreign := checkoutMetadataServer(t, "foreign", requests)
+			root := t.TempDir()
+			token := filepath.Join(root, "token")
+			writeHandoffFile(t, token, "explicit-canary")
+			env := map[string]string{"GITHUB_SERVER_URL": target.URL, "GITHUB_API_URL": foreign.URL, "GITHUB_TOKEN": "ambient-canary", "PATH": t.TempDir()}
+			if runner == "forgejo" {
+				env["FORGEJO_ACTIONS"] = "true"
+				env["GITHUB_ACTIONS"] = "true"
+			} else {
+				env["GITLAB_CI"] = "true"
+			}
+			_, stderr, code := run(t, runOpts{env: env}, "--provider", "github", "--runner", "local", "platform", "checkout", "--repository", "org/app", "--server-url", target.URL, "--ref", strings.Repeat("a", 64), "--workspace", filepath.Join(root, "checkout"), "--token-file", token)
+			if code != exitValidation || len(requests) != 1 {
+				t.Fatalf("exit=%d requests=%d: %s", code, len(requests), stderr)
+			}
+			want := checkoutMetadataRequest{server: "target", uri: "/api/v3/repos/org/app", authorization: "Bearer explicit-canary"}
+			if got := <-requests; got != want {
+				t.Fatalf("unexpected metadata request: %+v", got)
+			}
+		})
+	}
+}
