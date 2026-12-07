@@ -34,7 +34,7 @@ func commandGroupCoverage() map[string]commandGroupDisposition {
 		"lint":      {covered: false, reason: "Swift lint wrappers require a macOS toolchain"},
 		"pin":       {covered: true, reason: "pin_test.go"},
 		"plan":      {covered: true, reason: "plan_* and version_snapshot_test.go"},
-		"platform":  {covered: true, reason: "platform_checkout_test.go"},
+		"platform":  {covered: true, reason: "platform_checkout* and platform_hosted_source_test.go"},
 		"policy":    {covered: true, reason: "policy_test.go"},
 		"publish":   {covered: true, reason: "publish_validate_test.go"},
 		"release":   {covered: true, reason: "release_* and flow_*"},
