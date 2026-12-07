@@ -23,9 +23,10 @@ binary invocation, then layers the per-test overrides on top:
   to the `java` on PATH.
 - Maven keeps the egress auditor's JVM proxy properties even when a test
   overrides `MAVEN_OPTS` to exercise a different `user.home`.
-- An explicit `FORGE_CI_PROC_SWAPS` fixture is preserved. Without one, the
-  suite supplies its own no-swap fixture; the strict workflow explicitly uses
-  `/dev/null`.
+- No swap state is injected into the engine under test: a release build reads
+  only the kernel's `/proc/swaps`. The swap-policy tests alone run the
+  `swapfixture` build of the same source, and set `FORGE_CI_PROC_SWAPS` per
+  test.
 - `GIT_AUTHOR_*` and `GIT_COMMITTER_*` are pinned to a stable identity.
 - An absolute `TMPDIR` is kept, so the engine's temporary files, such as
   `go build`'s work directories, stay in the caller's temporary directory.

@@ -12,7 +12,7 @@ The Go unit tests inside `forge-ci/internal/...` cover internal contracts
   `cyclonedx-gomod`, `cyclonedx-gradle-plugin`, `cargo-cyclonedx`, `gpg`,
   `git`).
 - Reproducibility: the same input must give byte-identical output across runs.
-- Cross-ecosystem consistency: does `--json` emit a deterministic schema for
+- Cross-ecosystem consistency: does `--format json` emit a deterministic schema for
   both Go and Maven?
 - Host isolation: does a developer's `~/.gitconfig` (for example
   `gpg.format=ssh`) change a test's outcome?
@@ -65,14 +65,14 @@ profile.
 | Per-ecosystem build + SBOM behaviour against real toolchains | testsuite (this repository) |
 | Reproducibility of forge-ci-built Go binaries and container images | testsuite (`build_go_test.go`, `container_build_reproducibility_test.go`) |
 | `release sign --method=gpg` round-trip | testsuite (`release_sign_test.go`) |
-| Swap policy: reported by default, refused under `--enforce-swap-protection=true` | testsuite (`release_sign_swap_test.go`), injected swap state |
+| Swap policy: reported by default, refused under `--enforce swap-protection=true`; no flag, second setting, environment variable or plan file waives it | testsuite (`release_sign_swap_test.go`), swap state injected into the `swapfixture` engine; the engine under test reads only the kernel |
 | Image build context admission: GitHub producer uploads need build output of their type, a Forgejo or GitLab overlay needs a file with content | testsuite (`artifact_download_context_test.go`, `release_dist_digest_test.go`) |
 | Release tags move only forward: promoting an older release line leaves `:v1` and `:latest` on the newer release; promotion copies the recorded digest, not a re-pushed candidate | testsuite (`container_release_images_test.go`) |
 | `report release` opens with the verdict and the job it failed at, a call that ended before reporting included | testsuite (`report_test.go`) |
-| Branch and tag publication refuses names shaped like release aliases (`v1`, `v1.2`, `2`) | testsuite (`container_publication_pointer_test.go`) |
 | `release sign --method=kms` + `validate artifact-signature` round-trip | testsuite (`release_sign_cosign_test.go`) |
 | `release sign --method=sigstore` (keyless via OIDC) | **not here**. Needs live Fulcio and Rekor; argv pinning is unit-tested in `forge-ci/internal/adapters/cosign` |
 | `container attest` and private base validation with a real Cosign signature (made with `cosign sign`), CycloneDX and SLSA evidence | testsuite (`container_private_bases_test.go`), authenticated loopback registry, no public Sigstore services; the standalone `validate container-signature` command remains outside this scenario |
+| `container base-images` stage verbs: `--parent-base-json` chooses child or root, a plan of the other kind or a release plan is refused as configuration, an empty parent as usage | testsuite (`container_base_stage_test.go`), hand-written plans, no registry or builder |
 | Planned private parent fetch with the selected credential only, then the native build without registry access (`release-images plan`, `fetch-inputs`, `build`) | testsuite (`container_prepared_inputs_test.go`), real OCI bytes and native Buildah; refusal and tamper checks included |
 | `forge-ci doctor` setup-check command | testsuite (`doctor_test.go`, recommendations and the calling-workflow check) + parent repository (`forge-ci/cmd/forge-ci/smoke_test.go`) |
 | `forge-ci setup status` step list, agreeing with doctor | testsuite (`setup_test.go`) |
@@ -83,8 +83,8 @@ profile.
 | `container validate image-names` and `container validate rebuilds` advisory warnings, clean cases and zero exit status | testsuite (`container_validate_warnings_test.go`); no image build or pull |
 | Android SBOM-layer defaults and refusal of unavailable analyzed-artifact layers | testsuite (`config_android_sboms_test.go`); no Android toolchain |
 | Release asset-retention dry run preserves current and legacy proof files and sends no deletion requests | testsuite (`release_asset_retention_test.go`); loopback fake Forgejo API, no live deletion |
-| SLSA workflow-hardening validators: `validate isolation` (L3 job isolation), `validate event-context` (trigger allowlist), `validate job-graph` (masked-failure guard), `validate pin-reachability` (orphaned pins) | testsuite (`validate_isolation_test.go`, `validate_event_context_test.go`, `validate_job_graph_test.go`, `validate_pin_reachability_test.go`) |
-| `release provenance` SLSA-v1.0 statement generation (shape, subjects, determinism, reserved-key guard) | testsuite (`release_provenance_test.go`). Signing the statement needs OIDC/KMS and is **not here** |
+| SLSA workflow-hardening validators: `validate isolation` (L3 job isolation), `validate event-context` (trigger allowlist) and `validate job-graph` (masked-failure guard) | testsuite (`validate_isolation_test.go`, `validate_event_context_test.go`, `validate_job_graph_test.go`) |
+| `release provenance` SLSA-v1.0 statement generation (shape, subjects, determinism) | testsuite (`release_provenance_test.go`). Signing the statement needs OIDC/KMS and is **not here** |
 | Build->sign tamper-evidence digests: `artifact digest` (canonical content digest), `release dist-digest` + `release prepare-dist` (hand-off digest, shell-pipeline byte-compat, CI-sink emission) | testsuite (`artifact_digest_test.go`, `release_dist_digest_test.go`) |
 | Workflow-input-contract (caller `with:` keys match callee `inputs:`) | parent repository (`forge-ci/test/workflowguard/workflowcontract_test.go`) |
 | YAML schema for `artifacts.yml` (including the `sign:` block) | parent repository (`forge-ci/internal/app/config/schema_test.go`) |

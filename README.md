@@ -35,6 +35,10 @@ location relative to the other matters.
 To test a binary someone else built, such as a release artifact, set
 `FORGE_CI_TEST_BINARY=/absolute/path/to/forge-ci` instead; no engine checkout
 is needed then. An explicit binary takes precedence when both variables are set.
+The swap-policy tests inject swap state, which only a build of the same source
+with `-tags=swapfixture` reads: name it with `FORGE_CI_TEST_SWAP_BINARY`, or
+those tests skip (and fail under the strict profile). From a source checkout
+the suite builds that variant itself.
 
 Then run the suite:
 

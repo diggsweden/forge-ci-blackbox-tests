@@ -33,8 +33,9 @@ import (
 
 // runOpts customises a single binary invocation.
 type runOpts struct {
-	dir string            // working directory
-	env map[string]string // extra vars for this invocation, on top of the curated base
+	dir    string            // working directory
+	env    map[string]string // extra vars for this invocation, on top of the curated base
+	engine string            // binary to run instead of the engine under test, e.g. swapFixtureEngine(t)
 }
 
 // The sysexits.h-style ladder the CLI exits with, named because the numbers
@@ -109,7 +110,12 @@ func run(t *testing.T, opts runOpts, args ...string) (stdout, stderr string, exi
 		dir = t.TempDir()
 	}
 
-	cmd := exec.CommandContext(ctx, binPath, args...)
+	engine := binPath
+	if opts.engine != "" {
+		engine = opts.engine
+	}
+
+	cmd := exec.CommandContext(ctx, engine, args...)
 	cmd.Dir = dir
 	cmd.Env = isolatedEnv(opts.env)
 	killGroupOnCancel(cmd)
@@ -239,11 +245,6 @@ func defaultRustupHome() string {
 // java / cargo via mise but haven't activated it in the shell that
 // invoked `go test`. `mise bin-paths` adds those installed toolchains.
 func isolatedEnv(extra map[string]string) []string {
-	procSwaps := os.Getenv("FORGE_CI_PROC_SWAPS")
-	if procSwaps == "" {
-		procSwaps = defaultNoSwapFixture()
-	}
-
 	base := map[string]string{
 		"PATH": misePath(os.Getenv("PATH")),
 		"HOME": isolatedHome(),
@@ -269,12 +270,6 @@ func isolatedEnv(extra map[string]string) []string {
 		"GIT_AUTHOR_EMAIL":    "integration@test.example",
 		"GIT_COMMITTER_NAME":  "Integration Test",
 		"GIT_COMMITTER_EMAIL": "integration@test.example",
-		// The caller's explicit /proc/swaps fixture wins. Otherwise use a
-		// no-swap fixture so signing tests on developer hosts with swap are
-		// not blocked. This redirection is test-only; forge-ci's production
-		// workflows do not set it, while this suite's strict workflow uses
-		// /dev/null.
-		"FORGE_CI_PROC_SWAPS": procSwaps,
 		// Containment: cosign uploads every signature to the PUBLIC Rekor
 		// transparency log by default, and a Rekor entry is permanent and
 		// append-only — a test run cannot take one back. This turns the log off
@@ -563,23 +558,6 @@ func TestIsolatedEnv_PinsPrivateMavenSettings(t *testing.T) {
 	if got := envMap(isolatedEnv(map[string]string{"MAVEN_OPTS": override}))["MAVEN_OPTS"]; got != override {
 		t.Errorf("overridden MAVEN_OPTS = %q, want %q", got, override)
 	}
-}
-
-func TestIsolatedEnv_HonorsProcSwapsOverride(t *testing.T) {
-	t.Run("default fixture", func(t *testing.T) {
-		t.Setenv("FORGE_CI_PROC_SWAPS", "")
-		if got := envMap(isolatedEnv(nil))["FORGE_CI_PROC_SWAPS"]; got != defaultNoSwapFixture() {
-			t.Errorf("FORGE_CI_PROC_SWAPS = %q, want default fixture %q", got, defaultNoSwapFixture())
-		}
-	})
-
-	t.Run("explicit fixture", func(t *testing.T) {
-		override := filepath.Join(t.TempDir(), "explicit-swaps")
-		t.Setenv("FORGE_CI_PROC_SWAPS", override)
-		if got := envMap(isolatedEnv(nil))["FORGE_CI_PROC_SWAPS"]; got != override {
-			t.Errorf("FORGE_CI_PROC_SWAPS = %q, want explicit fixture %q", got, override)
-		}
-	})
 }
 
 // TestMaven_IgnoresAmbientUserSettings runs only Maven's validate lifecycle
@@ -990,14 +968,14 @@ var (
 	ghaScalarRE  = regexp.MustCompile(`^([A-Za-z_][A-Za-z0-9_-]*)=(.*)$`)
 )
 
-// configPlanJSON runs `--json config parse-artifacts` in dir against
+// configPlanJSON runs `--format json config parse-artifacts` in dir against
 // .forge-ci/artifacts.yml and returns the plan JSON it carries.
 func configPlanJSON(t *testing.T, dir string) string {
 	t.Helper()
 
 	stdout, stderr, code := run(t, runOpts{dir: dir, env: map[string]string{
 		"ARTIFACTS_CONFIG": ".forge-ci/artifacts.yml",
-	}}, "--json", "config", "parse-artifacts")
+	}}, "--format", "json", "config", "parse-artifacts")
 	if code != 0 {
 		t.Fatalf("config parse-artifacts exit %d\nstderr: %s", code, stderr)
 	}
@@ -1059,11 +1037,6 @@ func fileExists(path string) bool {
 	return err == nil && info.Mode().IsRegular()
 }
 
-// defaultNoSwapFixture returns a path to a process-wide /proc/swaps
-// fixture that reports no active swap. Computed lazily so tests that
-// run before the helper is touched don't see a partial file. Same
-// file is reused across the process — it's just header-only data.
-//
 // Process-wide fixtures are built once and shared by every invocation, so they
 // cannot use t.TempDir(): no single test owns them. That left each one leaking
 // a file per run into the OS temp dir, accumulating silently for as long as the
@@ -1106,26 +1079,6 @@ func removeSuiteFixtures() error {
 
 	return errors.Join(failures...)
 }
-
-//nolint:gochecknoglobals // process-wide cached file path.
-var defaultNoSwapFixture = sync.OnceValue(func() string {
-	f, err := os.CreateTemp("", "forge-ci-no-swap-*")
-	if err != nil {
-		panic("integration: cannot create no-swap fixture: " + err.Error())
-	}
-
-	// Header-only /proc/swaps body. The kernel always writes
-	// this header even when no swap is configured.
-	if _, err := f.WriteString("Filename\tType\tSize\tUsed\tPriority\n"); err != nil {
-		panic("integration: cannot write no-swap fixture: " + err.Error())
-	}
-
-	if err := f.Close(); err != nil {
-		panic("integration: cannot close no-swap fixture: " + err.Error())
-	}
-
-	return suiteFixture(f.Name())
-})
 
 // Sigstore trust-root containment: see the SIGSTORE_ROOT_FILE entry in
 // isolatedEnv for why a placeholder is the right value here.

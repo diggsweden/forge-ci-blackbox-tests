@@ -107,17 +107,18 @@ available.
 
 ## Reproducing CI locally
 
-Install the required tools first. The explicit swap fixture is preserved.
-From this checkout:
+Install the required tools first. From this checkout:
 
 ```bash
 FORGE_CI_BLACKBOX_PROFILE=strict \
-FORGE_CI_PROC_SWAPS=/dev/null \
 FORGE_CI_TEST_SOURCE=/absolute/path/to/engine-checkout \
 go test -tags=blackbox -count=1 -timeout 35m ./tests/blackbox/...
 ```
 
-Alternatively, set `FORGE_CI_TEST_BINARY` to an explicit binary. For an
+Alternatively, set `FORGE_CI_TEST_BINARY` to an explicit binary, and
+`FORGE_CI_TEST_SWAP_BINARY` to the same source built with `-tags=swapfixture`:
+the swap-policy tests inject swap state, which only that build reads. From a
+source checkout the suite builds both. For an
 intentionally partial developer diagnostic, omit the strict profile; that result
 is useful locally but is not equivalent to strict compatibility evidence or the
 parent's immutable release gate.

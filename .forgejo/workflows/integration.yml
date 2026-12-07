@@ -95,7 +95,6 @@ jobs:
         env:
           FORGE_CI_BLACKBOX_PROFILE: strict
           FORGE_CI_TEST_SOURCE: ${{ forgejo.workspace }}/forge-ci
-          FORGE_CI_PROC_SWAPS: /dev/null
           TMPDIR: ${{ runner.temp }}
           GOTOOLCHAIN: auto
         run: mise exec -- go test -tags=blackbox -count=1 -timeout 35m ./tests/blackbox/...

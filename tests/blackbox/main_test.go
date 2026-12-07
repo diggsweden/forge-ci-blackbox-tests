@@ -33,6 +33,11 @@
 //
 //	FORGE_CI_TEST_SOURCE=/absolute/engine go test -tags=blackbox -count=1 ./tests/blackbox/...
 //	FORGE_CI_TEST_BINARY=/absolute/forge-ci go test -tags=blackbox -count=1 -run TestGoBuild_Reproducible ./tests/blackbox/
+//
+// The swap-policy tests inject the runner's swap state, which only an engine
+// built with the swapfixture tag reads. From a source checkout the suite
+// builds that variant beside the engine under test; with an explicit binary,
+// FORGE_CI_TEST_SWAP_BINARY names the matching swapfixture build.
 package blackbox
 
 import (
@@ -46,6 +51,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -54,6 +60,18 @@ import (
 // binPath is the absolute path to the forge-ci binary built by TestMain.
 // Tests use it via exec.CommandContext(binPath, ...).
 var binPath string //nolint:gochecknoglobals // intentional: shared by every Test* via TestMain.
+
+// engineSource is the checkout FORGE_CI_TEST_SOURCE named, and engineBuildDir
+// the suite's scratch directory the engines are built into. engineSource is
+// empty when an explicit FORGE_CI_TEST_BINARY is under test.
+var engineSource, engineBuildDir string //nolint:gochecknoglobals // set once by TestMain.
+
+// swapEngine is the engine built with the swapfixture tag, built on first use.
+var swapEngine struct { //nolint:gochecknoglobals // one lazy build shared by the swap-policy tests.
+	once sync.Once
+	path string
+	err  error
+}
 
 // suiteDir is the absolute path to the testsuite root (one level above
 // tests/blackbox). Tests resolve fixtures relative to it.
@@ -174,7 +192,10 @@ func runSuite(m *testing.M) (code int) {
 	}
 	defer func() { _ = os.RemoveAll(tmp) }()
 
+	engineBuildDir = tmp
 	binPath, err = selectEngine(os.Getenv, func(source string) (string, error) {
+		engineSource = source
+
 		return buildEngine(source, filepath.Join(tmp, "forge-ci"))
 	})
 	if err != nil {
@@ -213,8 +234,44 @@ func selectEngine(getenv func(string) string, build func(source string) (string,
 	return build(source)
 }
 
-// buildEngine compiles the forge-ci checkout at source into out.
-func buildEngine(source, out string) (string, error) {
+// swapFixtureEngine returns the engine built with the swapfixture tag, the one
+// build that reads its swap state from the file FORGE_CI_PROC_SWAPS names; a
+// release build reads only the kernel's /proc/swaps. It is the engine under
+// test in every other respect: the same checkout, or the
+// FORGE_CI_TEST_SWAP_BINARY built from the same source as FORGE_CI_TEST_BINARY.
+func swapFixtureEngine(t *testing.T) string {
+	t.Helper()
+
+	if runtime.GOOS != "linux" {
+		skipInOptionalProfilef(t, "swap state is injectable only in the Linux swapfixture engine; run on a native Linux host")
+	}
+
+	if binary := os.Getenv("FORGE_CI_TEST_SWAP_BINARY"); binary != "" {
+		if !filepath.IsAbs(binary) {
+			t.Fatalf("FORGE_CI_TEST_SWAP_BINARY %q must be an absolute path", binary)
+		}
+
+		return binary
+	}
+
+	if engineSource == "" {
+		skipInOptionalProfilef(t, "swap-state tests need the swapfixture engine: set FORGE_CI_TEST_SWAP_BINARY beside FORGE_CI_TEST_BINARY")
+	}
+
+	swapEngine.once.Do(func() {
+		swapEngine.path, swapEngine.err = buildEngine(engineSource, filepath.Join(engineBuildDir, "forge-ci-swapfixture"), "swapfixture")
+	})
+
+	if swapEngine.err != nil {
+		t.Fatalf("build the swapfixture engine: %v", swapEngine.err)
+	}
+
+	return swapEngine.path
+}
+
+// buildEngine compiles the forge-ci checkout at source into out, with the
+// given build tags.
+func buildEngine(source, out string, tags ...string) (string, error) {
 	goBin := lookupTool("go")
 	if goBin == "" {
 		return "", fmt.Errorf("build forge-ci: go: %w", exec.ErrNotFound)
@@ -223,7 +280,12 @@ func buildEngine(source, out string) (string, error) {
 	ctx, cancel := context.WithTimeout(suiteCtx, 5*time.Minute)
 	defer cancel()
 
-	cmd := exec.CommandContext(ctx, goBin, "build", "-o", out, "./cmd/forge-ci") //nolint:gosec // resolved compiler and hardcoded args.
+	args := []string{"build", "-o", out}
+	if len(tags) > 0 {
+		args = append(args, "-tags="+strings.Join(tags, ","))
+	}
+
+	cmd := exec.CommandContext(ctx, goBin, append(args, "./cmd/forge-ci")...) //nolint:gosec // resolved compiler and suite-chosen args.
 	cmd.Dir = source
 	cmd.Env = isolatedEnv(nil)
 	cmd.Stderr = os.Stderr
