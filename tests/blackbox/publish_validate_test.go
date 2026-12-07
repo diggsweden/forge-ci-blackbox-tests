@@ -32,7 +32,7 @@ func TestPublishNPMWriteNPMRC_ScopedBodyAndPerms(t *testing.T) {
 
 	_, stderr, code := run(t, runOpts{dir: proj},
 		"publish", "npm", "write-npmrc",
-		"--registry", "https://registry.npmjs.org",
+		"--npm-registry", "https://registry.npmjs.org",
 		"--scope", "@fixture",
 		"--output", ".npmrc")
 	if code != 0 {
@@ -82,7 +82,7 @@ func TestPublishNPMWriteNPMRC_NeverInterpolatesToken(t *testing.T) {
 		env: map[string]string{"NODE_AUTH_TOKEN": secret},
 	},
 		"publish", "npm", "write-npmrc",
-		"--registry", "https://registry.npmjs.org",
+		"--npm-registry", "https://registry.npmjs.org",
 		"--output", ".npmrc")
 	if code != 0 {
 		t.Fatalf("write-npmrc exit %d\nstderr: %s", code, stderr)
@@ -137,7 +137,7 @@ func TestPublishNPMWriteNPMRC_RejectsUnsafeRegistry(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			args := append([]string{"publish", "npm", "write-npmrc", "--registry", tc.registry, "--output", "-"}, tc.extra...)
+			args := append([]string{"publish", "npm", "write-npmrc", "--npm-registry", tc.registry, "--output", "-"}, tc.extra...)
 
 			_, stderr, code := run(t, runOpts{dir: t.TempDir()}, args...)
 			if code != tc.want {

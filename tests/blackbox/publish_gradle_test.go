@@ -19,7 +19,7 @@ func TestGradlePublication_PreflightBeforeWrapperPreparation(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, stderr, code := run(t, runOpts{dir: project}, "build", "gradle", "export-publications", "--version", "1.2.3", "--output", "publication", "--validate-only")
+	_, stderr, code := run(t, runOpts{dir: project}, "build", "gradle", "export-publications", "--version", "1.2.3", "--output", "publication", "--dry-run")
 	if code != 0 {
 		t.Fatalf("preflight must accept a wrapper before the build makes it executable: %d: %s", code, stderr)
 	}

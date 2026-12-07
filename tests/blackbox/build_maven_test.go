@@ -16,7 +16,7 @@ import (
 func TestMavenMetadata_SingleModule(t *testing.T) {
 	proj := copyTree(t, fixture("maven-hello"))
 
-	stdout, _, code := run(t, runOpts{dir: proj}, "--json", "build", "maven", "metadata")
+	stdout, _, code := run(t, runOpts{dir: proj}, "--format", "json", "build", "maven", "metadata")
 	if code != 0 {
 		t.Fatalf("metadata exit %d", code)
 	}
@@ -50,7 +50,7 @@ func TestMavenMetadata_UsesSelectedSettingsAndProfile(t *testing.T) {
 	requireTool(t, "mvn")
 	project := copyTree(t, fixture("maven-profile-metadata"))
 	env := map[string]string{"MAVEN_ARGS": "-Dmaven.repo.local=" + filepath.Join(isolatedHome(), ".m2", "repository")}
-	stdout, stderr, code := run(t, runOpts{dir: project, env: env}, "--json", "build", "maven", "metadata", "--settings-path", filepath.Join(project, "settings.xml"), "--profile", "publication-metadata")
+	stdout, stderr, code := run(t, runOpts{dir: project, env: env}, "--format", "json", "build", "maven", "metadata", "--settings-path", filepath.Join(project, "settings.xml"), "--profile", "publication-metadata")
 	if code != 0 {
 		t.Fatalf("profile metadata: %d: %s", code, stderr)
 	}
@@ -73,7 +73,7 @@ func TestMavenMetadata_MultiModuleInheritsParentVersion(t *testing.T) {
 	proj := copyTree(t, fixture("maven-multi"))
 
 	stdoutRoot, _, codeRoot := run(t, runOpts{dir: proj},
-		"--json", "build", "maven", "metadata")
+		"--format", "json", "build", "maven", "metadata")
 	if codeRoot != 0 {
 		t.Fatalf("root metadata exit %d", codeRoot)
 	}
@@ -93,7 +93,7 @@ func TestMavenMetadata_MultiModuleInheritsParentVersion(t *testing.T) {
 	}
 
 	stdoutCore, _, codeCore := run(t, runOpts{dir: filepath.Join(proj, "core")},
-		"--json", "build", "maven", "metadata")
+		"--format", "json", "build", "maven", "metadata")
 	if codeCore != 0 {
 		t.Fatalf("submodule metadata exit %d", codeCore)
 	}

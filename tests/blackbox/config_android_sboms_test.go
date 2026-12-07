@@ -45,7 +45,7 @@ func TestConfigAndroid_SBOMLayers(t *testing.T) {
 			}
 
 			stdout, stderr, code := run(t, runOpts{dir: dir, env: map[string]string{"ARTIFACTS_CONFIG": ".forge-ci/artifacts.yml"}},
-				"--json", "config", "parse-artifacts")
+				"--format", "json", "config", "parse-artifacts")
 			if tc.want == nil {
 				if code != exitConfig {
 					t.Fatalf("exit %d, want %d\nstderr: %s", code, exitConfig, stderr)

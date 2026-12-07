@@ -87,7 +87,7 @@ func testNPMPublishVersion(t *testing.T, version, tag string) {
 		_, _ = fmt.Fprint(w, `{"ok":true}`)
 	}))
 	defer server.Close()
-	_, stderr, code := run(t, runOpts{dir: proj, env: map[string]string{"NODE_AUTH_TOKEN": "synthetic-registry-token"}}, "publish", "npm", "deploy", "--registry", server.URL, "--npm-tag", "release-{version}")
+	_, stderr, code := run(t, runOpts{dir: proj, env: map[string]string{"NODE_AUTH_TOKEN": "synthetic-registry-token"}}, "publish", "npm", "deploy", "--npm-registry", server.URL, "--npm-tag", "release-{version}")
 	if code != 0 {
 		t.Fatalf("publish: %d: %s", code, stderr)
 	}

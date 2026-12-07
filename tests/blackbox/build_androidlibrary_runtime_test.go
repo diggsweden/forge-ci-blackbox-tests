@@ -36,7 +36,7 @@ func TestAndroidLibrary_BuildAndExportInPinnedRuntime(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("Android publication validation: %d: %s", code, stderr)
 	}
-	_, stderr, code = run(t, runOpts{dir: project}, "publish", "maven-central", "snapshot", "--working-dir", filepath.Join(output, "snapshot-publication"), "--validate-only")
+	_, stderr, code = run(t, runOpts{dir: project}, "publish", "maven-central", "snapshot", "--working-dir", filepath.Join(output, "snapshot-publication"), "--dry-run")
 	if code != 0 {
 		t.Fatalf("Android snapshot validation: %d: %s", code, stderr)
 	}

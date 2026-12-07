@@ -52,7 +52,7 @@ func TestConfig_ParsesFromCanonicalLocation(t *testing.T) {
 
 	stdout, stderr, code := run(t, runOpts{dir: dir, env: map[string]string{
 		"ARTIFACTS_CONFIG": ".forge-ci/artifacts.yml",
-	}}, "--json", "config", "parse-artifacts")
+	}}, "--format", "json", "config", "parse-artifacts")
 	if code != 0 {
 		t.Fatalf("config parse-artifacts exit %d\nstdout: %s\nstderr: %s", code, stdout, stderr)
 	}
@@ -77,7 +77,7 @@ type planArtifact struct {
 	ProjectType string `json:"project_type"`
 }
 
-// planArtifacts decodes the artifacts of the config plan `--json config
+// planArtifacts decodes the artifacts of the config plan `--format json config
 // parse-artifacts` printed: the envelope carries the plan as an escaped JSON
 // string, so it unwraps twice.
 func planArtifacts(t *testing.T, stdout string) []planArtifact {
@@ -116,7 +116,7 @@ func TestConfig_AutoDerivesFromSingleMavenManifest(t *testing.T) {
 	// No .forge-ci/artifacts.yml — auto-derive must kick in.
 	stdout, stderr, code := run(t, runOpts{dir: dir, env: map[string]string{
 		"ARTIFACTS_CONFIG": ".forge-ci/artifacts.yml",
-	}}, "--json", "config", "parse-artifacts")
+	}}, "--format", "json", "config", "parse-artifacts")
 	if code != 0 {
 		t.Fatalf("auto-derive should succeed for single root manifest; got exit %d\nstderr: %s", code, stderr)
 	}

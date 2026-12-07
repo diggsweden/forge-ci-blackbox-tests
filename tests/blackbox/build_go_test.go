@@ -132,7 +132,7 @@ func TestGoSBOM_AnalyzedArtifact(t *testing.T) {
 		"sbom", "assemble",
 		"--layers", "analyzed-artifact",
 		"--version", "0.1.0",
-		"--name", "go-hello",
+		"--artifact-name", "go-hello",
 	)
 	if code != 0 {
 		t.Fatalf("sbom exit %d\nstderr: %s", code, stderr)

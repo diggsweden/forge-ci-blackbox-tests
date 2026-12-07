@@ -66,7 +66,7 @@ func TestModernCentralPlugin_RoutesSnapshotsWithoutReleaseAuthorization(t *testi
 	// so the harness's default MAVEN_ARGS settings must not shadow this file.
 	env := map[string]string{"MAVEN_CENTRAL_USERNAME": "fixture", "MAVEN_CENTRAL_PASSWORD": "synthetic-central-token", "MAVEN_ARGS": "-Dmaven.repo.local=" + filepath.Join(isolatedHome(), ".m2", "repository")}
 	args := []string{"publish", "maven-central", "deploy", "--snapshot", "--profile", "publish", "--settings-path", settings, "--maven-cli-opts", "-Dfixture.registry=" + server.URL}
-	_, stderr, code := run(t, runOpts{dir: project, env: env}, append(append([]string{}, args...), "--validate-only")...)
+	_, stderr, code := run(t, runOpts{dir: project, env: env}, append(append([]string{}, args...), "--dry-run")...)
 	if code != 0 || requests.Load() != 0 {
 		t.Fatalf("reactor preflight contacted the publisher or failed: requests=%d exit=%d: %s", requests.Load(), code, stderr)
 	}
@@ -119,7 +119,7 @@ func TestMavenSnapshot_RechecksCredentialActivatedProfiles(t *testing.T) {
 	project := copyTree(t, fixture("maven-environment-profile"))
 	opts := runOpts{dir: project, env: map[string]string{"MAVEN_CENTRAL_PASSWORD": "synthetic-profile-token"}}
 	args := []string{"publish", "maven-central", "deploy", "--snapshot", "--profile", "publish", "--maven-cli-opts", "-Dfixture.registry=" + server.URL}
-	_, stderr, code := run(t, opts, append(append([]string{}, args...), "--validate-only")...)
+	_, stderr, code := run(t, opts, append(append([]string{}, args...), "--dry-run")...)
 	if code != 0 {
 		t.Fatalf("secret-free preflight: %d: %s", code, stderr)
 	}
