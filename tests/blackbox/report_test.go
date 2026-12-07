@@ -18,7 +18,10 @@
 package blackbox
 
 import (
+	"encoding/json"
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -182,6 +185,18 @@ func TestReportStageResult_RejectsBadPlan(t *testing.T) {
 	}
 }
 
+// reportPublishingMaven declares one Maven library with two publish targets,
+// so the prerequisites summary has a row for each.
+const reportPublishingMaven = `
+artifacts:
+  - name: lib
+    project-type: maven
+    build-type: library
+    publish-to:
+      - maven-central
+      - forge-packages
+`
+
 // TestReportPrerequisites_RendersStepSummary renders the release-prerequisites report to the
 // step summary. Kept git-free by passing --ref-type branch and no commit.
 func TestReportPrerequisites_RendersStepSummary(t *testing.T) {
@@ -189,12 +204,12 @@ func TestReportPrerequisites_RendersStepSummary(t *testing.T) {
 
 	t.Run("success_footer_and_publish_rows", func(t *testing.T) {
 		s := newReportSinks(t)
+		plan := configPlanJSON(t, writeArtifactsRepo(t, reportPublishingMaven))
 
 		_, stderr, code := run(t, runOpts{dir: t.TempDir(), env: s.env},
 			"report", "status", "prerequisites",
 			"--ref-type", "branch",
-			"--project-types", "maven",
-			"--publish-to", "maven-central,npmjs",
+			"--config-plan-json", plan,
 			"--has-release-token",
 			"--has-maven-central-username=false",
 			"--sign-artifacts=false",
@@ -209,7 +224,7 @@ func TestReportPrerequisites_RendersStepSummary(t *testing.T) {
 			"branch",
 			"RELEASE_TOKEN",
 			"Maven Central",
-			"NPM Registry",
+			"Forge Packages",
 		} {
 			assertContains(t, "summary", body, want)
 		}
@@ -288,37 +303,38 @@ func TestReportSwiftLint_EnabledFailureFailsProcess(t *testing.T) {
 // opens its summary with the verdict and the job it failed at. A call that
 // ended before a job of it reported, such as a promotion rung whose
 // environment approval was rejected, still fails the release and is named.
+// The per-job outcomes are override flags; no variable feeds them.
 func TestReportRelease_VerdictNamesWhereTheReleaseFailed(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {
 		name     string
-		env      map[string]string
+		flags    []string
 		failedAt string
 		rows     []string
 	}{
 		{
 			name: "final_promotion",
-			env: map[string]string{
-				"CREATE_RELEASE_RESULT": "success", "SIGN_IMAGES_RESULT": "success",
-				"PROMOTE_FINAL_RESULT": "failure", "PROMOTE_RESULT": "failure",
+			flags: []string{
+				"--create-release-result", "success", "--sign-images-result", "success",
+				"--promote-final-result", "failure", "--promote-result", "failure",
 			},
 			failedAt: "Promote: release",
 			rows:     []string{"| `Sign: images` | ✓ |", "| `Promote: release` | ✗ |", "| `Publish: release` | ✓ |"},
 		},
 		{
 			name: "rung_that_never_reported",
-			env: map[string]string{
-				"CREATE_RELEASE_RESULT": "success", "SIGN_IMAGES_RESULT": "success",
-				"PROMOTE_FINAL_RESULT": "success", "PROMOTE_DEV_RESULT": "success",
-				"PROMOTE_RESULT": "failure", "PROMOTE_LADDER": "true",
+			flags: []string{
+				"--create-release-result", "success", "--sign-images-result", "success",
+				"--promote-final-result", "success", "--promote-dev-result", "success",
+				"--promote-result", "failure", "--promote-ladder",
 			},
 			failedAt: "Promote: staging",
 			rows:     []string{"| `Promote: dev` | ✓ |", "| `Promote: staging` | ✗ |"},
 		},
 		{
 			name:     "stage_call_without_result_json",
-			env:      map[string]string{"BUILD_STAGE_RESULT": "failure", "CREATE_RELEASE_RESULT": "skipped"},
+			flags:    []string{"--build-stage-result", "failure", "--create-release-result", "skipped"},
 			failedAt: "Build",
 			rows:     []string{"| `Build` | ✗ |"},
 		},
@@ -327,13 +343,9 @@ func TestReportRelease_VerdictNamesWhereTheReleaseFailed(t *testing.T) {
 			t.Parallel()
 
 			s := newReportSinks(t)
-			env := s.env
+			args := append([]string{"report", "release", "--tag", "v1.2.3"}, tc.flags...)
 
-			for key, value := range tc.env {
-				env[key] = value
-			}
-
-			_, stderr, code := run(t, runOpts{dir: t.TempDir(), env: env}, "report", "release", "--release-version", "v1.2.3")
+			_, stderr, code := run(t, runOpts{dir: t.TempDir(), env: s.env}, args...)
 			if code != 0 {
 				t.Fatalf("report release exit %d\nstderr: %s", code, stderr)
 			}
@@ -343,5 +355,60 @@ func TestReportRelease_VerdictNamesWhereTheReleaseFailed(t *testing.T) {
 				assertContains(t, "summary", body, want)
 			}
 		})
+	}
+}
+
+// TestReportRelease_NoVariableOrPlanRewritesARow: the per-job outcomes come
+// from the command line only. A variable or $FORGE_CI_PLAN entry that names
+// a failure, next to success flags, changes no row, adds none (the build
+// stage, the promotion ladder) and does not fail the verdict.
+func TestReportRelease_NoVariableOrPlanRewritesARow(t *testing.T) {
+	t.Parallel()
+
+	hostile := map[string]string{
+		"create-release-result": "failure",
+		"sign-images-result":    "failure",
+		"promote-final-result":  "failure",
+		"promote-result":        "failure",
+		"build-stage-result":    "failure",
+		"promote-ladder":        "true",
+	}
+
+	planEntries, err := json.Marshal(map[string]map[string]string{"report release": hostile})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	plan := filepath.Join(t.TempDir(), "plan.json")
+	if err := os.WriteFile(plan, planEntries, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	s := newReportSinks(t)
+	env := s.with(map[string]string{"FORGE_CI_PLAN": plan})
+	for flag, value := range hostile {
+		env[strings.ToUpper(strings.ReplaceAll(flag, "-", "_"))] = value
+	}
+
+	_, stderr, code := run(t, runOpts{dir: t.TempDir(), env: env},
+		"report", "release", "--tag", "v1.2.3",
+		"--create-release-result", "success", "--sign-images-result", "success",
+		"--promote-final-result", "success", "--promote-result", "success")
+	if code != 0 {
+		t.Fatalf("report release exit %d\nstderr: %s", code, stderr)
+	}
+
+	body := readFile(t, s.summary)
+	for _, want := range []string{
+		"# ✓ Release `v1.2.3` succeeded",
+		"| `Publish: release` | ✓ |", "| `Sign: images` | ✓ |", "| `Promote: release` | ✓ |",
+	} {
+		assertContains(t, "summary", body, want)
+	}
+
+	for _, stray := range []string{"✗", "| `Build` |", "| `Promote: dev` |", "Failed at"} {
+		if strings.Contains(body, stray) {
+			t.Errorf("a variable or plan entry reached the summary (%q):\n%s", stray, body)
+		}
 	}
 }

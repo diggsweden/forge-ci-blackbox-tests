@@ -37,7 +37,7 @@ func TestPlatformExtractArchive_UnpacksXzWithoutTheHostsXz(t *testing.T) {
 	dest := filepath.Join(t.TempDir(), "out")
 
 	_, stderr, code := run(t, runOpts{env: map[string]string{"PATH": t.TempDir()}},
-		"platform", "extract-archive", "--archive", archive, "--destination", dest)
+		"platform", "extract-archive", "--archive", archive, "--output-dir", dest)
 	if code != 0 {
 		t.Fatalf("extract-archive exit=%d stderr=%s", code, stderr)
 	}
@@ -46,7 +46,7 @@ func TestPlatformExtractArchive_UnpacksXzWithoutTheHostsXz(t *testing.T) {
 		t.Fatalf("tool = %q, %v", got, err)
 	}
 
-	_, stderr, code = run(t, runOpts{}, "platform", "extract-archive", "--archive", filepath.Join(src, "tool.zip"), "--destination", dest)
+	_, stderr, code = run(t, runOpts{}, "platform", "extract-archive", "--archive", filepath.Join(src, "tool.zip"), "--output-dir", dest)
 	if code != exitUsage {
 		t.Fatalf("a .zip: exit=%d, want usage %d; stderr=%s", code, exitUsage, stderr)
 	}

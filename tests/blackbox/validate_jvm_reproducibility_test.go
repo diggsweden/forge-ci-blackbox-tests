@@ -90,7 +90,7 @@ func TestValidateJVMReproducibility_MissingTimestampFails(t *testing.T) {
 	// GITHUB_ACTIONS by default to keep tests host-independent).
 	_, stderr, code := run(t, runOpts{dir: proj, env: map[string]string{
 		"CONFIG_PLAN_JSON": plan,
-	}}, "--format", "github", "--enforce-reproducible-builds=true", "validate", "jvm-reproducibility")
+	}}, "--format", "github", "--enforce", "reproducible-builds=true", "validate", "jvm-reproducibility")
 	if code != exitValidation {
 		t.Errorf("missing outputTimestamp: exit %d, want 1 (EX_VALIDATION) — the pipeline gates on this code, "+
 			"and a bare non-zero check would also accept a usage error or a crash\nstderr: %s", code, stderr)
@@ -124,7 +124,7 @@ func TestValidateJVMReproducibility_GradleMissingSettingsFails(t *testing.T) {
 
 	_, stderr, code := run(t, runOpts{dir: proj, env: map[string]string{
 		"CONFIG_PLAN_JSON": plan,
-	}}, "--format", "github", "--enforce-reproducible-builds=true", "validate", "jvm-reproducibility")
+	}}, "--format", "github", "--enforce", "reproducible-builds=true", "validate", "jvm-reproducibility")
 
 	if code != exitValidation {
 		t.Errorf("missing Gradle reproducibility settings: exit %d, want 1 (EX_VALIDATION)\nstderr: %s", code, stderr)

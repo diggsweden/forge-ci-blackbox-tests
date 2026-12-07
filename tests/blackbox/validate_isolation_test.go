@@ -390,6 +390,7 @@ func TestIsolation_PrepareCallPassesTheSignersSecrets(t *testing.T) {
       forge-ci-sha: ` + isolationPin + `
       release-tag: ${{ needs.prepare.outputs.release-tag }}
       release-sha: ${{ needs.prepare.outputs.release-sha }}
+      release-request-sha: ${{ forgejo.sha }}
       artifacts-config: ${{ needs.prepare.outputs.artifacts-config }}
       dist-digest: ${{ needs.build-and-release.outputs.dist-digest }}
     secrets:

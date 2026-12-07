@@ -34,9 +34,8 @@ func gitAt(t *testing.T, dir string, args ...string) string {
 // seedForgeRepo builds a local stand-in forge: a bare repo at
 // <root>/org/app.git seeded with one commit on main plus a lightweight tag
 // v1.0.0, served over loopback smart HTTP. objectFormat "" uses git's default
-// (sha1). Returns the server base URL (for checkout's --server-url), the bare
-// repo path (for resolve-ref's --remote-url, since ls-remote reads a path
-// directly), and the HEAD SHA.
+// (sha1). Returns the server base URL (for the --server-url of checkout and
+// resolve-ref), the bare repo path, and the HEAD SHA.
 //
 // The server is real git: `git http-backend` behind an httptest server, the
 // same shape the engine's own fake git server uses. checkout refuses anything
@@ -320,7 +319,7 @@ func TestPlatformCheckout_RejectsBadInput(t *testing.T) {
 func TestPlatformResolveRef_ResolvesTag(t *testing.T) {
 	t.Parallel()
 
-	_, bareDir, headSHA := seedForgeRepo(t, "")
+	srv, _, headSHA := seedForgeRepo(t, "")
 
 	outFile := ghaOutputFile(t)
 
@@ -329,7 +328,7 @@ func TestPlatformResolveRef_ResolvesTag(t *testing.T) {
 		env: map[string]string{"GITHUB_ACTIONS": "true", "GITHUB_OUTPUT": outFile},
 	},
 		"platform", "resolve-ref",
-		"--remote-url", bareDir, // local bare path; ls-remote reads it directly
+		"--server-url", srv, "--repository", "org/app.git", // ls-remote over loopback smart HTTP
 		"--ref", "v1.0.0",
 	)
 
@@ -350,11 +349,11 @@ func TestPlatformResolveRef_ResolvesTag(t *testing.T) {
 func TestPlatformResolveRef_RejectsBadInput(t *testing.T) {
 	t.Parallel()
 
-	_, bareDir, _ := seedForgeRepo(t, "")
+	srv, _, _ := seedForgeRepo(t, "")
 
 	t.Run("absent_ref_is_config_error", func(t *testing.T) {
 		_, stderr, code := run(t, runOpts{dir: t.TempDir()},
-			"platform", "resolve-ref", "--remote-url", bareDir, "--ref", "does-not-exist")
+			"platform", "resolve-ref", "--server-url", srv, "--repository", "org/app.git", "--ref", "does-not-exist")
 		if code != exitConfig {
 			t.Errorf("absent ref: exit %d, want 78 (EX_CONFIG)", code)
 		}
@@ -364,7 +363,7 @@ func TestPlatformResolveRef_RejectsBadInput(t *testing.T) {
 
 	t.Run("missing_ref_is_usage", func(t *testing.T) {
 		_, stderr, code := run(t, runOpts{dir: t.TempDir()},
-			"platform", "resolve-ref", "--remote-url", bareDir)
+			"platform", "resolve-ref", "--server-url", srv, "--repository", "org/app.git")
 		if code != exitUsage {
 			t.Errorf("missing --ref: exit %d, want 2 (EX_USAGE)", code)
 		}

@@ -48,10 +48,10 @@ func TestExitCodes_Matrix(t *testing.T) {
 		wantErr string
 	}{
 		{
-			name:    "invalid_tag_format_is_EX_VALIDATION",
-			args:    []string{"validate", "tag", "format", "--tag", "vBOGUS"},
+			name:    "invalid_release_tag_is_EX_VALIDATION",
+			args:    []string{"validate", "tag", "release-guard", "--tag", "vBOGUS"},
 			want:    exitValidation,
-			wantErr: `invalid tag format: "vBOGUS"`,
+			wantErr: "release tag must match vMAJOR.MINOR.PATCH",
 		},
 		{
 			name:    "missing_required_flag_is_EX_USAGE",
@@ -72,8 +72,8 @@ func TestExitCodes_Matrix(t *testing.T) {
 			wantErr: "unknown project type: java",
 		},
 		{
-			name: "valid_tag_format_is_success",
-			args: []string{"validate", "tag", "format", "--tag", "v1.2.3"},
+			name: "valid_release_tag_is_success",
+			args: []string{"validate", "tag", "release-guard", "--tag", "v1.2.3"},
 			want: 0,
 		},
 		// A group invoked without its subcommand must FAIL, not print help and
@@ -166,7 +166,7 @@ func TestExitCodes_MissingToolIsConfig(t *testing.T) {
 
 	_, stderr, code := run(t, runOpts{dir: proj, env: map[string]string{"PATH": t.TempDir()}},
 		"sbom", "assemble", "--project-type", "maven", "--layers", "analyzed-artifact",
-		"--name", "maven-hello", "--version", "1.0.0")
+		"--artifact-name", "maven-hello", "--version", "1.0.0")
 
 	if code != exitConfig {
 		t.Fatalf("syft absent from PATH: exit %d, want 78 (EX_CONFIG)\nstderr: %s", code, stderr)

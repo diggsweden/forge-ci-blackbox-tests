@@ -43,6 +43,7 @@ func TestArtifactDownloadContext_RefusesBuildOutputWithoutContent(t *testing.T) 
 				"FORGE_CI_PROVIDER": "github",
 				"GITHUB_ACTIONS":    "true",
 				"GITHUB_OUTPUT":     outputs,
+				"GITHUB_SERVER_URL": server.URL,
 				"GITHUB_API_URL":    server.URL + "/api/v3",
 				"GITHUB_TOKEN":      "synthetic-artifact-token",
 				"GITHUB_REPOSITORY": "owner/app",

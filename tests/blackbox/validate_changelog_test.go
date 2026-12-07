@@ -36,7 +36,7 @@ func TestChangelogValidate_RequiredChecksPresenceNotContent(t *testing.T) {
 			}
 
 			stdout, stderr, code := run(t, runOpts{dir: dir},
-				"validate", "changelog", "--path", "CHANGELOG.md", "--required")
+				"validate", "changelog", "--changelog-file", "CHANGELOG.md", "--required")
 			if code != 0 {
 				t.Fatalf("validate changelog exit %d\nstdout: %s\nstderr: %s", code, stdout, stderr)
 			}
@@ -57,7 +57,7 @@ func TestChangelogValidate_RequiredMissingIsNoInput(t *testing.T) {
 	dir := t.TempDir()
 
 	_, stderr, code := run(t, runOpts{dir: dir},
-		"validate", "changelog", "--path", "DOES-NOT-EXIST.md", "--required")
+		"validate", "changelog", "--changelog-file", "DOES-NOT-EXIST.md", "--required")
 	if code != exitNoInput {
 		t.Errorf("expected EX_NOINPUT=66 when --required and file missing; got %d", code)
 	}
@@ -77,7 +77,7 @@ func TestChangelogValidate_MinimalModeToleratesAbsent(t *testing.T) {
 	_, _, code := run(t, runOpts{dir: dir, env: map[string]string{
 		// validate changelog emits via the OutputSink; without
 		// GITHUB_OUTPUT it writes to stdout-as-text which is fine.
-	}}, "validate", "changelog", "--path", "DOES-NOT-EXIST.md")
+	}}, "validate", "changelog", "--changelog-file", "DOES-NOT-EXIST.md")
 	if code != 0 {
 		t.Errorf("expected exit 0 in minimal mode with missing file; got %d", code)
 	}

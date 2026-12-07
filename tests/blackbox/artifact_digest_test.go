@@ -8,7 +8,7 @@
 // contents.
 //
 // This is NOT the build->sign hand-off digest, despite being the obvious
-// candidate for it. That is `release dist-digest` / `release validate-dist`
+// candidate for it. That is `release dist-digest` / `validate dist`
 // (see release_dist_digest_test.go): a different, sha256sum-compatible
 // scheme, and the pair actually wired into the cross-job tamper-evidence
 // channel, where the producer emits the digest as a job output and the
