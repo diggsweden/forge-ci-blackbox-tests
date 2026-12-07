@@ -491,8 +491,8 @@ func TestCommitChangelogRelease_SignsPushesAndCleansUp(t *testing.T) {
 		"GITHUB_ACTIONS":                   "true",
 		"GITHUB_OUTPUT":                    outFile,
 		"SSH_SIGNING_KEY":                  readFile(t, signKey),
-		"GIT_USER_NAME":                    "Suite Release Bot",
-		"GIT_USER_EMAIL":                   "release-bot@test.example",
+		"COMMIT_AUTHOR_NAME":               "Suite Release Bot",
+		"COMMIT_AUTHOR_EMAIL":              "release-bot@test.example",
 		"RELEASE_GIT_URL":                  gitURL,
 		"RELEASE_GIT_HOST_KEY_FINGERPRINT": fingerprint,
 	}

@@ -41,7 +41,7 @@ func TestSBOMNPM_AnalyzedArtifactEmitsBothFormats(t *testing.T) {
 		"--project-type", "npm",
 		"--layers", "analyzed-artifact",
 		"--version", "0.1.0",
-		"--name", "npm-lib")
+		"--artifact-name", "npm-lib")
 	if code != 0 {
 		t.Fatalf("sbom assemble exit %d", code)
 	}

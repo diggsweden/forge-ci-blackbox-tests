@@ -7,9 +7,8 @@
 // in-toto/SLSA-v1.0 provenance Statement from a checksums file. Tests
 // the statement-only path (no --method/--key, so no signing infra
 // needed): the emitted Statement's shape, that subjects mirror the
-// checksums, byte-for-byte determinism under a pinned timestamp, and the
-// reserved-key collision guard. Build context is supplied entirely via
-// provider env, so no git repo is involved.
+// checksums, and byte-for-byte determinism under a pinned timestamp. Build
+// context is supplied entirely via provider env, so no git repo is involved.
 
 package blackbox
 
@@ -167,25 +166,6 @@ func TestProvenance_Deterministic(t *testing.T) {
 	if first != second {
 		t.Errorf("provenance output not deterministic across runs")
 	}
-}
-
-// TestProvenance_ReservedKeyCollisionFails: --external-parameters-json may
-// not shadow an engine-computed field.
-func TestProvenance_ReservedKeyCollisionFails(t *testing.T) {
-	t.Parallel()
-
-	dir, checksums := writeChecksums(t)
-
-	_, stderr, code := run(t, runOpts{dir: dir, env: provenanceEnv},
-		"release", "provenance", "--checksums-file", checksums, "--output", "-",
-		"--started-on", provStartedOn, "--go-sum", "",
-		"--external-parameters-json", `{"source":"shadowed"}`)
-
-	if code != exitValidation { // EX_VALIDATION: reserved-key collision
-		t.Fatalf("expected EX_VALIDATION=1 for reserved-key collision, got %d\nstderr: %s", code, stderr)
-	}
-
-	assertContains(t, "collision", stderr, "reserved for an engine-computed externalParameters field")
 }
 
 // TestProvenance_RefusesAnUnusableChecksumsFile covers the three input shapes

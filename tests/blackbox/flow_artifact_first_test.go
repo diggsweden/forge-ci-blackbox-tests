@@ -57,7 +57,7 @@ func TestFlow_ArtifactFirst_MavenApp(t *testing.T) {
 		"sbom", "assemble",
 		"--project-type", "maven",
 		"--layers", "analyzed-artifact",
-		"--name", "maven-hello", "--version", "1.0.0"); code != 0 {
+		"--artifact-name", "maven-hello", "--version", "1.0.0"); code != 0 {
 		t.Fatalf("step 2 sbom exit %d", code)
 	}
 
@@ -69,8 +69,8 @@ func TestFlow_ArtifactFirst_MavenApp(t *testing.T) {
 
 	// 3. release checksums via --attach-artifacts (the real
 	//    workflow's mode: ATTACH_ARTIFACTS env, paths kept verbatim).
-	//    --release-artifacts-dir would strip the target/ prefix and
-	//    break sha256sum --check, which runs relative to cwd.
+	//    The release-artifacts directory walk names files relative to
+	//    that directory, which would break sha256sum --check from cwd.
 	if _, _, code := run(t, runOpts{dir: proj},
 		"release", "checksums",
 		"--attach-artifacts", "target/maven-hello-1.0.0.jar",
@@ -158,7 +158,7 @@ func TestFlow_ArtifactFirst_MavenLib(t *testing.T) {
 		"sbom", "assemble",
 		"--project-type", "maven",
 		"--layers", "analyzed-artifact",
-		"--name", "maven-lib", "--version", "1.0.0"); code != 0 {
+		"--artifact-name", "maven-lib", "--version", "1.0.0"); code != 0 {
 		t.Fatalf("sbom exit %d", code)
 	}
 
@@ -254,7 +254,7 @@ func TestFlow_ArtifactFirst_Gradle(t *testing.T) {
 		"sbom", "assemble",
 		"--project-type", "gradle",
 		"--layers", "analyzed-artifact",
-		"--name", "gradle-hello", "--version", jarVersion); code != 0 {
+		"--artifact-name", "gradle-hello", "--version", jarVersion); code != 0 {
 		t.Fatalf("step 2 sbom exit %d", code)
 	}
 
@@ -355,7 +355,7 @@ func TestFlow_ArtifactFirst_GoBinary(t *testing.T) {
 		"sbom", "assemble",
 		"--project-type", "go",
 		"--layers", "analyzed-artifact",
-		"--name", "go-hello", "--version", "0.1.0"); code != 0 {
+		"--artifact-name", "go-hello", "--version", "0.1.0"); code != 0 {
 		t.Fatalf("step 2 sbom exit %d", code)
 	}
 
@@ -449,7 +449,7 @@ func TestFlow_ArtifactFirst_CargoBinary(t *testing.T) {
 		"sbom", "assemble",
 		"--project-type", "cargo",
 		"--layers", "analyzed-artifact",
-		"--name", "cargo-hello", "--version", "0.3.1"); code != 0 {
+		"--artifact-name", "cargo-hello", "--version", "0.3.1"); code != 0 {
 		t.Fatalf("step 2 sbom exit %d", code)
 	}
 
@@ -537,7 +537,7 @@ func TestFlow_ArtifactFirst_NPM(t *testing.T) {
 		"sbom", "assemble",
 		"--project-type", "npm",
 		"--layers", "analyzed-artifact",
-		"--name", "npm-lib", "--version", "0.1.0"); code != 0 {
+		"--artifact-name", "npm-lib", "--version", "0.1.0"); code != 0 {
 		t.Fatalf("sbom exit %d", code)
 	}
 

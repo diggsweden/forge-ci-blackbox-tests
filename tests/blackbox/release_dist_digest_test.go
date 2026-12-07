@@ -117,7 +117,7 @@ func TestDistDigest_RejectsEmptyTree(t *testing.T) {
 
 // TestPrepareDist_EmitsDigestMatchingDistDigest: prepare-dist writes
 // digest=<sha> to the CI output sink, and that digest equals what
-// dist-digest computes for the same contents (prune-dirs false).
+// dist-digest computes for the same contents (--prune-dirs=false).
 func TestPrepareDist_EmitsDigestMatchingDistDigest(t *testing.T) {
 	t.Parallel()
 
@@ -129,7 +129,7 @@ func TestPrepareDist_EmitsDigestMatchingDistDigest(t *testing.T) {
 	// absolute: the digest manifest folds the path spelling in (see
 	// DistDigestWithManifestRoot), and dist-digest below spells it the same way.
 	_, stderr, code := run(t, runOpts{dir: filepath.Dir(dir), env: map[string]string{"GITHUB_ACTIONS": "true", "GITHUB_OUTPUT": out}},
-		"release", "prepare-dist", "--path", dir, "--prune-dirs", "false")
+		"release", "prepare-dist", "--dist-dir", dir, "--prune-dirs=false")
 	if code != 0 {
 		t.Fatalf("prepare-dist exit %d\nstderr: %s", code, stderr)
 	}
@@ -144,7 +144,7 @@ func TestPrepareDist_EmitsDigestMatchingDistDigest(t *testing.T) {
 	}
 }
 
-// TestPrepareDist_PrunesTopLevelDirs: --prune-dirs true removes top-level
+// TestPrepareDist_PrunesTopLevelDirs: --prune-dirs removes top-level
 // directories before digesting, and the emitted digest reflects the
 // pruned (files-only) tree.
 func TestPrepareDist_PrunesTopLevelDirs(t *testing.T) {
@@ -155,13 +155,13 @@ func TestPrepareDist_PrunesTopLevelDirs(t *testing.T) {
 
 	// Same strict-descendant rule and same-spelling requirement as above.
 	_, stderr, code := run(t, runOpts{dir: filepath.Dir(dir), env: map[string]string{"GITHUB_ACTIONS": "true", "GITHUB_OUTPUT": out}},
-		"release", "prepare-dist", "--path", dir, "--prune-dirs", "true")
+		"release", "prepare-dist", "--dist-dir", dir, "--prune-dirs")
 	if code != 0 {
 		t.Fatalf("prepare-dist exit %d\nstderr: %s", code, stderr)
 	}
 
 	if _, err := os.Stat(filepath.Join(dir, "raw")); !errors.Is(err, fs.ErrNotExist) {
-		t.Errorf("--prune-dirs true did not remove top-level dir raw/ (stat err: %v)", err)
+		t.Errorf("--prune-dirs did not remove top-level dir raw/ (stat err: %v)", err)
 	}
 
 	got := parseGHAOutputs(t, out)["digest"]
@@ -192,7 +192,7 @@ func TestValidateDistOverlay_RefusesAContextWithoutContent(t *testing.T) {
 			digest := distDigest(t, "--dist-dir", context, "--manifest-root", ".")
 			checkout := t.TempDir()
 
-			_, stderr, code := run(t, runOpts{}, "release", "validate-dist", "--dist-dir", context,
+			_, stderr, code := run(t, runOpts{}, "validate", "dist", "--dist-dir", context,
 				"--manifest-root", ".", "--expected-digest", digest, "--overlay-dir", checkout)
 
 			_, err := os.Stat(filepath.Join(checkout, "target", "app.jar"))

@@ -63,7 +63,7 @@ func TestSBOMBundle_BundlesLayersClosedSet(t *testing.T) {
 	_, _, code := run(t, runOpts{dir: dir},
 		"release", "sbom-bundle",
 		"--project-name", "app",
-		"--version", "1.0.0",
+		"--tag", "v1.0.0",
 		"--sbom-dir", "sbom-artifacts")
 	if code != 0 {
 		t.Fatalf("release sbom-bundle exit %d", code)
@@ -153,7 +153,7 @@ func readTarGz(t *testing.T, path string) (files map[string]string, entries int)
 	}
 }
 
-// TestSBOMBundle_SignedWithGPG verifies the --sign path: an .asc detached
+// TestSBOMBundle_SignedWithGPG verifies the --sign-artifacts path: an .asc detached
 // signature must land next to the bundle and verify against the same key.
 func TestSBOMBundle_SignedWithGPG(t *testing.T) {
 	t.Parallel()
@@ -174,8 +174,8 @@ func TestSBOMBundle_SignedWithGPG(t *testing.T) {
 	},
 		"release", "sbom-bundle",
 		"--project-name", "x",
-		"--version", "1.0.0",
-		"--sign")
+		"--tag", "v1.0.0",
+		"--sign-artifacts")
 	if code != 0 {
 		t.Fatalf("release sbom-bundle exit %d", code)
 	}

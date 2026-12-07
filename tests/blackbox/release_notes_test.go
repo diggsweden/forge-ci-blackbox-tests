@@ -35,8 +35,8 @@ func TestReleaseNotes_FromChangelog(t *testing.T) {
 		"release", "notes",
 		"--source-file", "ReleasenotesTmp",
 		"--target-file", "release-notes.md",
-		"--release-version", "v1.2.3",
-		"--release-commit", "deadbeef")
+		"--tag", "v1.2.3",
+		"--release-sha", "deadbeef")
 	if code != 0 {
 		t.Fatalf("release notes exit %d", code)
 	}
@@ -51,7 +51,7 @@ func TestReleaseNotes_FromChangelog(t *testing.T) {
 // TestReleaseNotes_FallbackOnMissingChangelog verifies the
 // fallback-stub behaviour: when the source changelog is absent,
 // `release notes` still produces a target file with a header derived
-// from --release-version, rather than failing.
+// from --tag, rather than failing.
 func TestReleaseNotes_FallbackOnMissingChangelog(t *testing.T) {
 	t.Parallel()
 
@@ -68,8 +68,8 @@ func TestReleaseNotes_FallbackOnMissingChangelog(t *testing.T) {
 		"release", "notes",
 		"--source-file", "no-such-file",
 		"--target-file", "release-notes.md",
-		"--release-version", "v9.9.9",
-		"--release-commit", "abc1234")
+		"--tag", "v9.9.9",
+		"--release-sha", "abc1234")
 	if code != 0 {
 		t.Fatalf("release notes exit %d", code)
 	}
@@ -84,11 +84,49 @@ func TestReleaseNotes_FallbackOnMissingChangelog(t *testing.T) {
 	}
 }
 
+// TestReleaseNotes_ReadsTheCommitFromReleaseSHA pins the renamed variable:
+// the fallback body names the commit from RELEASE_SHA, and the retired
+// RELEASE_COMMIT no longer feeds it.
+func TestReleaseNotes_ReadsTheCommitFromReleaseSHA(t *testing.T) {
+	t.Parallel()
+
+	const sha = "abc1234def"
+
+	for name, tc := range map[string]struct {
+		variable string
+		named    bool
+	}{
+		"RELEASE_SHA is read":        {"RELEASE_SHA", true},
+		"RELEASE_COMMIT is not read": {"RELEASE_COMMIT", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			dir := t.TempDir()
+			_, stderr, code := run(t, runOpts{dir: dir, env: map[string]string{tc.variable: sha}},
+				"release", "notes",
+				"--source-file", "no-such-file",
+				"--target-file", "release-notes.md",
+				"--tag", "v9.9.9")
+			if code != 0 {
+				t.Fatalf("release notes exit %d\nstderr: %s", code, stderr)
+			}
+
+			body := readFile(t, filepath.Join(dir, "release-notes.md"))
+			assertContains(t, "fallback header", body, "v9.9.9")
+
+			if got := strings.Contains(body, sha); got != tc.named {
+				t.Errorf("fallback names %s's commit = %t, want %t:\n%s", tc.variable, got, tc.named, body)
+			}
+		})
+	}
+}
+
 // TestReleaseNotes_WithoutAVersionEmptiesTheTarget pins the third branch of
-// `release notes`: with no source changelog AND no --release-version, it
+// `release notes`: with no source changelog AND no --tag, it
 // reports "No release notes generated" and creates the target EMPTY.
 // release-create-github.yml can reach this branch because it passes
-// RELEASE_VERSION from inputs['release-name'], so an empty release-name lands
+// RELEASE_TAG from inputs['release-name'], so an empty release-name lands
 // here.
 func TestReleaseNotes_WithoutAVersionEmptiesTheTarget(t *testing.T) {
 	t.Parallel()

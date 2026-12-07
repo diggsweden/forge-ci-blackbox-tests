@@ -101,7 +101,7 @@ func TestFlow_ContainerFirst_Cargo(t *testing.T) {
 		"sbom", "assemble",
 		"--project-type", "cargo",
 		"--layers", "build",
-		"--name", "cargo-hello", "--version", "0.3.1"); code != 0 {
+		"--artifact-name", "cargo-hello", "--version", "0.3.1"); code != 0 {
 		t.Fatalf("step 1 build-sbom promotion exit %d\nstderr: %s", code, stderr)
 	}
 
@@ -110,11 +110,10 @@ func TestFlow_ContainerFirst_Cargo(t *testing.T) {
 
 	// 2. Container build with --timestamp pinning. Extract the
 	//    binary via the export-binary scratch stage. This is the
-	//    `extract.binary` path from publish-container.yml.
-	//    NB: dest must NOT be ./release-artifacts/ — that's the
-	//    default --release-artifacts-dir, and the release-checksums
-	//    walk would emit a duplicate basename-only entry that
-	//    breaks `sha256sum --check`. Use ./dist/ instead.
+	//    `extract.binary` path of the release image build.
+	//    NB: dest must NOT be ./release-artifacts/ — release checksums
+	//    walks that directory and would emit a duplicate basename-only
+	//    entry that breaks `sha256sum --check`. Use ./dist/ instead.
 	extract := filepath.Join(proj, "dist")
 	if err := os.MkdirAll(extract, 0o755); err != nil {
 		t.Fatal(err)
@@ -146,7 +145,7 @@ func TestFlow_ContainerFirst_Cargo(t *testing.T) {
 		"sbom", "assemble",
 		"--project-type", "cargo",
 		"--layers", "analyzed-artifact",
-		"--name", "cargo-hello", "--version", "0.3.1"); code != 0 {
+		"--artifact-name", "cargo-hello", "--version", "0.3.1"); code != 0 {
 		t.Fatalf("step 3 analyzed sbom exit %d", code)
 	}
 
@@ -233,7 +232,7 @@ func TestFlow_ContainerFirst_BuildSBOMHeldAtTheHandoff(t *testing.T) {
 			writeHandoffFile(t, filepath.Join(proj, "dist", "go-hello-linux-amd64"), "binary\n")
 
 			if _, stderr, code := run(t, runOpts{dir: proj}, "sbom", "assemble", "--artifacts-config", config,
-				"--project-type", "go", "--version", "v0.1.0", "--output-dir", "dist/sboms"); code != 0 {
+				"--project-type", "go", "--tag", "v0.1.0", "--output-dir", "dist/sboms"); code != 0 {
 				t.Fatalf("sbom assemble exit %d\nstderr: %s", code, stderr)
 			}
 
@@ -243,7 +242,7 @@ func TestFlow_ContainerFirst_BuildSBOMHeldAtTheHandoff(t *testing.T) {
 				t.Fatalf("sbom assemble left its working file in the checkout: %v", err)
 			}
 
-			declare := append([]string{"release", "files", "declare", "--project-name", "go-hello", "--version", "v0.1.0",
+			declare := append([]string{"release", "files", "declare", "--project-name", "go-hello", "--tag", "v0.1.0",
 				"--asset", "dist/go-hello-linux-amd64"}, sboms...)
 			if _, stderr, code := run(t, runOpts{dir: proj}, declare...); code != 0 {
 				t.Fatalf("declare exit %d\nstderr: %s", code, stderr)

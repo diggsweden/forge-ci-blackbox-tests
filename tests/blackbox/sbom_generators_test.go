@@ -87,7 +87,7 @@ func TestSBOMBuild_LockfileLayer(t *testing.T) {
 			}
 
 			if _, stderr, code := run(t, runOpts{dir: proj},
-				"sbom", "build", "--project-type", tc.projectType, "--name", tc.fixture); code != 0 {
+				"sbom", "build", "--project-type", tc.projectType, "--artifact-name", tc.fixture); code != 0 {
 				t.Fatalf("sbom build exit %d\nstderr: %s", code, stderr)
 			}
 

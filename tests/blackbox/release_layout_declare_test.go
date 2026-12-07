@@ -41,9 +41,9 @@ func TestReleaseFilesDeclare_RefusesAnSBOMItCannotBundle(t *testing.T) {
 		wantExit int
 		wantErr  string
 	}{
-		"missing version": {[]string{"--project-name", "widget"}, exitUsage, "pass --project-name and --version"},
-		"missing project": {[]string{"--version", "1.2.3"}, exitUsage, "pass --project-name and --version"},
-		"asset overlap":   {[]string{"--project-name", "widget", "--version", "1.2.3", "--asset", "dist/app.spdx.json"}, exitValidation, "--sbom file is also an --asset: dist/app.spdx.json"},
+		"missing tag":     {[]string{"--project-name", "widget"}, exitUsage, "pass --tag, and --project-name or --repository"},
+		"missing project": {[]string{"--tag", "1.2.3"}, exitUsage, "pass --tag, and --project-name or --repository"},
+		"asset overlap":   {[]string{"--project-name", "widget", "--tag", "1.2.3", "--asset", "dist/app.spdx.json"}, exitValidation, "--sbom file is also an --asset: dist/app.spdx.json"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -66,6 +66,40 @@ func TestReleaseFilesDeclare_RefusesAnSBOMItCannotBundle(t *testing.T) {
 	}
 }
 
+// TestReleaseFilesDeclare_ReadsTheReleaseTagFromReleaseTagOnly pins
+// RELEASE_TAG as the one variable that names the release tag: TAG_NAME is
+// only the run's own ref, so on its own it names no SBOM bundle. The
+// refusal's wording is pinned by RefusesAnSBOMItCannotBundle.
+func TestReleaseFilesDeclare_ReadsTheReleaseTagFromReleaseTagOnly(t *testing.T) {
+	t.Parallel()
+
+	const bundle = "widget-1.2.3-sboms.tar.gz"
+
+	for name, tc := range map[string]struct {
+		env      map[string]string
+		wantExit int
+	}{
+		"RELEASE_TAG names the bundle": {map[string]string{"RELEASE_TAG": "v1.2.3"}, 0},
+		"TAG_NAME names nothing":       {map[string]string{"TAG_NAME": "v1.2.3"}, exitUsage},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			root := declaredDist(t)
+			_, stderr, code := run(t, runOpts{dir: root, env: tc.env},
+				"release", "files", "declare", "--asset", "dist/app.tar.gz", "--sbom", "dist/app.spdx.json",
+				"--project-name", "widget")
+			if code != tc.wantExit {
+				t.Fatalf("exit %d, want %d\nstderr: %s", code, tc.wantExit, stderr)
+			}
+
+			if written := fileExists(filepath.Join(root, "dist", bundle)); written != (tc.wantExit == 0) {
+				t.Errorf("dist/%s written = %t with exit %d", bundle, written, code)
+			}
+		})
+	}
+}
+
 func TestReleaseFilesDeclare_WritesTheOneReleaseLayout(t *testing.T) {
 	t.Parallel()
 
@@ -76,7 +110,7 @@ func TestReleaseFilesDeclare_WritesTheOneReleaseLayout(t *testing.T) {
 
 	if _, stderr, code := run(t, runOpts{dir: root},
 		"release", "files", "declare", "--asset", "dist/app.tar.gz", "--sbom", "dist/*.json",
-		"--repository", "owner/widget", "--version", "v1.2.3"); code != 0 {
+		"--repository", "owner/widget", "--tag", "v1.2.3"); code != 0 {
 		t.Fatalf("declare exit %d\nstderr: %s", code, stderr)
 	}
 

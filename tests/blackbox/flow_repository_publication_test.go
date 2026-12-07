@@ -92,7 +92,7 @@ func TestFlow_RepositoryContextThroughNamespace(t *testing.T) {
 			// foreign one, on the registry it is pushed to.
 			for owner, want := range map[string]int{tc.namespace: 0, "ForeignOrg": tc.foreign} {
 				args = []string{"container", "validate", "namespace", "--image-name", image,
-					"--repository", tc.repository, "--registry", host, "--enforce-namespace", owner}
+					"--repository", tc.repository, "--registry", host, "--required-namespace", owner}
 				if tc.mapping != "" {
 					args = append(args, "--expected-image-repository", host+"/"+tc.mapping)
 				}

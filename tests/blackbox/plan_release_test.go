@@ -30,7 +30,7 @@ func TestPlanRelease_RunnerInputsAreRequiredOnAForge(t *testing.T) {
 	repo := writeArtifactsRepo(t, planGoArtifact)
 	env := map[string]string{"CONFIG_PLAN_JSON": configPlanJSON(t, repo)}
 	release := []string{"plan", "release", "--tag", "v1.2.3", "--branch", "main", "--repository-visibility", "public"}
-	onGitHub := append([]string{"--provider", "github", "--runner", "github", "--json"}, release...)
+	onGitHub := append([]string{"--provider", "github", "--runner", "github", "--format", "json"}, release...)
 
 	_, stderr, code := run(t, runOpts{dir: repo, env: env}, onGitHub...)
 	if code != exitUsage {
@@ -44,7 +44,7 @@ func TestPlanRelease_RunnerInputsAreRequiredOnAForge(t *testing.T) {
 		t.Fatalf("plan release with a runner input: exit %d: %s", code, stderr)
 	}
 
-	local := append([]string{"--provider", "local", "--runner", "local", "--json"}, release...)
+	local := append([]string{"--provider", "local", "--runner", "local", "--format", "json"}, release...)
 	if _, stderr, code = run(t, runOpts{dir: repo, env: env}, local...); code != 0 {
 		t.Fatalf("local plan release: exit %d: %s", code, stderr)
 	}
@@ -64,7 +64,7 @@ func TestPlanRelease_GitHubRefusesContainersSignedWithGPG(t *testing.T) {
 
 		repo := writeArtifactsRepo(t, withContainer+"sign:\n  method: "+method+"\n")
 		env := map[string]string{"CONFIG_PLAN_JSON": configPlanJSON(t, repo)}
-		_, stderr, code = run(t, runOpts{dir: repo, env: env}, "--provider", "github", "--runner", "github", "--json",
+		_, stderr, code = run(t, runOpts{dir: repo, env: env}, "--provider", "github", "--runner", "github", "--format", "json",
 			"plan", "release", "--tag", "v1.2.3", "--branch", "main", "--repository-visibility", "public",
 			"--runner-input", `build-runs-on-linux-amd64=["ubuntu-latest"]`)
 
@@ -102,7 +102,7 @@ artifacts:
 `)
 	env := map[string]string{"CONFIG_PLAN_JSON": configPlanJSON(t, repo)}
 
-	stdout, stderr, code := run(t, runOpts{dir: repo, env: env}, "--provider", "local", "--runner", "local", "--json",
+	stdout, stderr, code := run(t, runOpts{dir: repo, env: env}, "--provider", "local", "--runner", "local", "--format", "json",
 		"plan", "release", "--tag", "v1.2.3", "--branch", "main", "--repository-visibility", "public")
 	if code != 0 {
 		t.Fatalf("plan release: exit %d: %s", code, stderr)
@@ -163,7 +163,7 @@ func TestPlanReleaseFileSigning_FollowsTheDeclaration(t *testing.T) {
 				repo = writeArtifactsRepo(t, test.artifacts)
 			}
 
-			stdout, stderr, code := run(t, runOpts{dir: repo}, "--json", "plan", "release-file-signing")
+			stdout, stderr, code := run(t, runOpts{dir: repo}, "--format", "json", "plan", "release-file-signing")
 			if code != 0 {
 				t.Fatalf("plan release-file-signing: exit %d: %s", code, stderr)
 			}

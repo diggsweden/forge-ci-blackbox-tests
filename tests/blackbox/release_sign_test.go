@@ -30,22 +30,30 @@ func TestChecksums_RoundTripAndComplete(t *testing.T) {
 
 	requireTool(t, "sha256sum")
 
+	// The engine hashes the release-artifacts directory and names each file
+	// relative to it. The manifest is written inside that directory, so a
+	// manifest that hashed itself would show here.
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "app-linux-amd64"), []byte("payload-a"), 0o600); err != nil {
+	artifacts := filepath.Join(dir, "release-artifacts")
+	if err := os.MkdirAll(artifacts, 0o755); err != nil {
 		t.Fatal(err)
 	}
 
-	if err := os.WriteFile(filepath.Join(dir, "app-darwin-arm64"), []byte("payload-b"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(artifacts, "app-linux-amd64"), []byte("payload-a"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.WriteFile(filepath.Join(artifacts, "app-darwin-arm64"), []byte("payload-b"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
 	_, _, code := run(t, runOpts{dir: dir},
-		"release", "checksums", "--release-artifacts-dir", ".")
+		"release", "checksums", "--output", filepath.Join("release-artifacts", "checksums.sha256"))
 	if code != 0 {
 		t.Fatalf("checksums exit %d", code)
 	}
 
-	manifest := filepath.Join(dir, "checksums.sha256")
+	manifest := filepath.Join(artifacts, "checksums.sha256")
 	if !fileExists(manifest) {
 		t.Fatalf("manifest missing")
 	}
@@ -59,7 +67,7 @@ func TestChecksums_RoundTripAndComplete(t *testing.T) {
 	// round-trip. Every artifact must have a line.
 	assertChecksumManifestLists(t, manifest, "app-linux-amd64", "app-darwin-arm64")
 
-	cmd := toolCommand(t, dir, nil, "sha256sum", "--check", "checksums.sha256")
+	cmd := toolCommand(t, artifacts, nil, "sha256sum", "--check", "checksums.sha256")
 
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Errorf("sha256sum --check failed: %v\n%s", err, out)

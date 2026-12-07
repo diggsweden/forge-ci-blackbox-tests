@@ -90,7 +90,7 @@ func TestSBOMBuildLayer_PromotesAcrossEcosystems(t *testing.T) {
 				"sbom", "assemble",
 				"--project-type", tc.projectType,
 				"--layers", "build",
-				"--name", tc.fixture,
+				"--artifact-name", tc.fixture,
 				"--version", "1.0.0",
 			)
 			if code != 0 {
@@ -222,7 +222,7 @@ func TestSBOMAnalyzedArtifact_BothFormatsAcrossEcosystems(t *testing.T) {
 				"sbom", "assemble",
 				"--project-type", tc.projectType,
 				"--layers", "analyzed-artifact",
-				"--name", tc.fixture,
+				"--artifact-name", tc.fixture,
 				"--version", "1.0.0",
 			)
 			if code != 0 {
@@ -274,7 +274,7 @@ func TestSBOMBuildLayer_MissingBOMFails(t *testing.T) {
 		"sbom", "assemble",
 		"--project-type", "maven",
 		"--layers", "build",
-		"--name", "maven-hello",
+		"--artifact-name", "maven-hello",
 		"--version", "1.0.0",
 	)
 	if code != exitNoInput {
