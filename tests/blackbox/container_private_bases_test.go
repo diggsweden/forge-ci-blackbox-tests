@@ -98,11 +98,11 @@ func TestPrivateBaseValidation_RealEvidenceAndAuthenticatedRefusals(t *testing.T
 			stdout, stderr, code := run(t, runOpts{dir: dir, env: env}, command...)
 			if strings.HasPrefix(mode, "verified") {
 				var result struct {
-					Found   bool   `json:"all_found"`
+					Found   string `json:"found"`
 					Missing string `json:"missing_flavors_json"`
 					Images  string `json:"all_images_json"`
 				}
-				if code != 0 || json.Unmarshal([]byte(stdout), &result) != nil || !result.Found || result.Missing != "[]" || !strings.Contains(result.Images, ref) {
+				if code != 0 || json.Unmarshal([]byte(stdout), &result) != nil || result.Found != "all" || result.Missing != "[]" || !strings.Contains(result.Images, ref) {
 					t.Fatalf("verified reuse: exit=%d %s%s", code, stdout, stderr)
 				}
 

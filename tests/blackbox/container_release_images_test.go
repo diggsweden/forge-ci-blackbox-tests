@@ -368,7 +368,7 @@ func TestReleaseImagesRollback_RequiresAProviderToken(t *testing.T) {
 		t.Fatalf("release-images promote exit=%d stderr=%s", code, stderr)
 	}
 
-	_, stderr, code := runReleaseImages(t, fix, "v1.2.3", fix.image, "rollback")
+	_, stderr, code := runReleaseImages(t, fix, "v1.2.3", fix.image, "rollback", "--dry-run=false")
 	if code != exitNoPerm {
 		t.Fatalf("rollback without a provider token: exit=%d, want %d (missing credential); stderr=%s", code, exitNoPerm, stderr)
 	}
@@ -416,7 +416,7 @@ func TestReleaseImagesRollback_AuthenticatesPackageAPI(t *testing.T) {
 		"--dist-dir", fix.distDir, "--ledger", fix.ledger, "--journal", fix.journal,
 		"--tag", "v1.2.3", "--stage", "release", "--registry", fix.host,
 		"--registry-username", "tester", "--expected-image-repository", fix.image,
-		"--server-url", "http://"+fix.host, "--repository", "fixture/demo",
+		"--server-url", "http://"+fix.host, "--repository", "fixture/demo", "--dry-run=false",
 	)
 	if code != exitNoPerm {
 		t.Fatalf("rollback with a refusing package API: exit=%d, want %d; stderr=%s", code, exitNoPerm, stderr)
@@ -460,7 +460,7 @@ func TestReleaseImagesRollback_RefusesForeignPackageAPI(t *testing.T) {
 	}}, "container", "release-images", "rollback", "--dist-dir", fix.distDir,
 		"--ledger", fix.ledger, "--journal", fix.journal, "--tag", "v1.2.3", "--stage", "release",
 		"--registry", fix.host, "--registry-username", "tester", "--expected-image-repository", fix.image,
-		"--server-url", api.URL, "--repository", "fixture/demo")
+		"--server-url", api.URL, "--repository", "fixture/demo", "--dry-run=false")
 	if code != exitUsage || !strings.Contains(stderr, "the image is not in the registry") {
 		t.Fatalf("foreign package API exit=%d, want authority refusal: %s", code, stderr)
 	}
@@ -475,11 +475,12 @@ func TestReleaseImagesRollback_RefusesForeignPackageAPI(t *testing.T) {
 }
 
 // TestReleaseImagesRollback_DryRunPlansFromTheJournal covers the journal-reading
-// half of rollback without a forge: --dry-run previews the deletions it would
-// issue, so the journal promote wrote must be parseable and name the promoted
-// tag. The deletions themselves go through the package API and are not
-// reachable from an in-process registry, so the executing half stays uncovered
-// here (see the file header).
+// half of rollback without a forge. A deleting verb previews by default, so
+// rollback without --dry-run=false lists the deletions it would issue. For
+// that, the journal promote wrote must parse and name the promoted tag. The
+// deletions themselves go through the package API and are not reachable from
+// an in-process registry, so the executing half stays uncovered here (see the
+// file header).
 func TestReleaseImagesRollback_DryRunPlansFromTheJournal(t *testing.T) {
 	t.Parallel()
 
@@ -501,17 +502,16 @@ func TestReleaseImagesRollback_DryRunPlansFromTheJournal(t *testing.T) {
 		"--registry-username", "tester",
 		"--journal", fix.journal,
 		"--expected-image-repository", fix.image,
-		"--dry-run",
 	)
 	if code != 0 {
-		t.Fatalf("rollback --dry-run exit=%d stderr=%s", code, stderr)
+		t.Fatalf("rollback preview exit=%d stderr=%s", code, stderr)
 	}
 
 	assertContains(t, "dry-run names the tag it would remove", stdout+stderr, "[dry-run] would delete "+fix.image+":v1.2.3")
 
 	// A preview must not delete: the promoted tag survives.
 	if _, err := crane.Digest(fix.image+":v1.2.3", crane.Insecure, crane.WithContext(t.Context())); err != nil {
-		t.Errorf("rollback --dry-run removed the promoted tag: %v", err)
+		t.Errorf("rollback preview removed the promoted tag: %v", err)
 	}
 }
 

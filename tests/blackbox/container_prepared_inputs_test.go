@@ -124,14 +124,14 @@ func preparedPlan(t *testing.T, dir string, fixture *privateInputRegistry, paren
 	}
 
 	if _, stderr, code := run(t, runOpts{dir: dir}, "container", "release-images", "plan",
-		"--image-plan-json", string(body), "--image-repository", fixture.repo, "--release-tag", "v1.2.3",
+		"--image-plan-json", string(body), "--image-repository", fixture.repo, "--tag", "v1.2.3",
 		"--registry-username", "selected", "--output", "plan.json"); code != 0 {
 		t.Fatalf("plan: exit=%d %s", code, stderr)
 	}
 
 	return []string{
-		"--plan", "plan.json", "--arch", runtime.GOARCH, "--image-repository", fixture.repo,
-		"--release-tag", "v1.2.3", "--release-sha", strings.Repeat("a", 40),
+		"--image-plan", "plan.json", "--arch", runtime.GOARCH, "--image-repository", fixture.repo,
+		"--tag", "v1.2.3", "--release-sha", strings.Repeat("a", 40),
 		"--server-url", "https://forge.example", "--repository", "owner/app", "--inputs-dir", "inputs",
 	}
 }

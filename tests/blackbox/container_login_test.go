@@ -9,6 +9,7 @@
 package blackbox
 
 import (
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -22,9 +23,11 @@ func TestContainerLogin_ForgeTokenFallback(t *testing.T) {
 	t.Parallel()
 
 	authFile := filepath.Join(t.TempDir(), "config.json")
+	outFile := filepath.Join(t.TempDir(), "gh-output")
 
 	_, stderr, code := run(t, runOpts{env: map[string]string{
 		"GITHUB_ACTIONS": "true",
+		"GITHUB_OUTPUT":  outFile,
 		// A real GitHub runner always sets the server URL; the ghcr
 		// resolver requires it to refuse GHE hosts.
 		"GITHUB_SERVER_URL":  "https://github.com",
@@ -50,6 +53,61 @@ func TestContainerLogin_ForgeTokenFallback(t *testing.T) {
 	// successful login demonstrably emits it. If this assertion fails after
 	// an engine wording change, update both places together.
 	assertContains(t, "login success line", stderr, "Logged in to")
+
+	// The auth-file step output names the file login wrote, so a later step
+	// can read it and clean it up.
+	if got := parseGHAOutputs(t, outFile)["auth-file"]; got != authFile {
+		t.Errorf("auth-file output = %q, want %q", got, authFile)
+	}
+}
+
+// TestContainerLogin_RefusesAnEmptyRegistry: no registry is a usage error,
+// not a quiet default to ghcr.io, and nothing is written.
+func TestContainerLogin_RefusesAnEmptyRegistry(t *testing.T) {
+	t.Parallel()
+
+	authFile := filepath.Join(t.TempDir(), "config.json")
+
+	const runnerToken = "ghs_runnertoken"
+
+	for _, tc := range []struct {
+		name string
+		env  map[string]string
+		args []string
+	}{
+		{"unset", nil, []string{"container", "login"}},
+		{"flag empty", nil, []string{"container", "login", "--registry", ""}},
+		// A blanked variable is not a request for the default.
+		{"env empty", map[string]string{"CONTAINER_REGISTRY": ""}, []string{"container", "login"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			env := map[string]string{
+				"GITHUB_ACTIONS":     "true",
+				"GITHUB_SERVER_URL":  "https://github.com",
+				"GITHUB_TOKEN":       runnerToken,
+				"GITHUB_ACTOR":       "ci-bot",
+				"REGISTRY_AUTH_FILE": authFile,
+			}
+			maps.Copy(env, tc.env)
+
+			stdout, stderr, code := run(t, runOpts{env: env}, tc.args...)
+			if code != exitUsage {
+				t.Fatalf("container login without a registry: exit %d, want %d\nstderr: %s", code, exitUsage, stderr)
+			}
+
+			assertContains(t, "names the missing registry", stderr, "--registry")
+
+			if fileExists(authFile) {
+				t.Errorf("refused login wrote %s", authFile)
+			}
+
+			if strings.Contains(stdout+stderr, runnerToken) {
+				t.Errorf("the runner token was echoed to the command output:\nstdout: %s\nstderr: %s", stdout, stderr)
+			}
+		})
+	}
 }
 
 // TestContainerLogin_NoFallbackForForeignRegistry verifies the runner

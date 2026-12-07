@@ -63,7 +63,7 @@ func TestContainerRepositoryNames_ExplicitMappingRequiresPolicy(t *testing.T) {
 		t.Run(tc.expected, func(t *testing.T) {
 			t.Parallel()
 			_, stderr, code := run(t, runOpts{}, "container", "validate", "namespace", "--registry", "ghcr.io",
-				"--repository", "Org/.github", "--enforce-namespace", "Org", "--image-name", "ghcr.io/org/github-config",
+				"--repository", "Org/.github", "--required-namespace", "Org", "--image-name", "ghcr.io/org/github-config",
 				"--expected-image-repository", tc.expected)
 			if (code == 0) != tc.accepted {
 				t.Fatalf("exit=%d, want accepted=%v: %s", code, tc.accepted, stderr)

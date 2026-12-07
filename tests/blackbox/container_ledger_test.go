@@ -75,12 +75,12 @@ func TestContainerLedger_Validate(t *testing.T) {
 	assertContains(t, "ledger validate (bad digest)", stderr, `digest must be sha256:<64 hex>: "sha256:short"`)
 }
 
-// TestContainerLedger_EmptyLedgerIsRefusedByDefault pins the release gate.
+// TestContainerLedger_EmptyLedgerIsRefused pins the release gate.
 //
 // As a release gate an empty ledger is never legitimate: it means publication
 // recorded no image, or wrote a different --ledger path. Validation refuses
-// by default, with --allow-empty for the deliberate case.
-func TestContainerLedger_EmptyLedgerIsRefusedByDefault(t *testing.T) {
+// it, and no flag opts out.
+func TestContainerLedger_EmptyLedgerIsRefused(t *testing.T) {
 	t.Parallel()
 
 	ledger := filepath.Join(t.TempDir(), "empty.json")
@@ -98,13 +98,4 @@ func TestContainerLedger_EmptyLedgerIsRefusedByDefault(t *testing.T) {
 	// wrong file can see which file was empty.
 	assertContains(t, "validate (empty ledger)", stderr, "contains no entries")
 	assertContains(t, "validate (empty ledger)", stderr, ledger)
-
-	// --allow-empty is the deliberate opt-out.
-	_, stderr, code = run(t, runOpts{},
-		"container", "ledger", "validate", "--ledger", ledger, "--tag", "v1.2.3", "--allow-empty")
-	if code != 0 {
-		t.Fatalf("validate --allow-empty exit=%d, want 0\nstderr: %s", code, stderr)
-	}
-
-	assertContains(t, "validate --allow-empty", stderr, "0 entr(y/ies) valid")
 }
